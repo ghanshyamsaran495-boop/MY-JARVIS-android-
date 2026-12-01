@@ -20,6 +20,7 @@ import android.os.Looper
 class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var commandMode = false
+    private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
     private val screenReceiver = object : BroadcastReceiver() {
@@ -36,12 +37,17 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_ACK_COMPLETE && awaitingAcknowledgement) {
+            awaitingAcknowledgement = false
+            commandMode = true
+            handler.removeCallbacks(restart)
+        }
         val notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("MY JARVIS सक्रिय")
             .setContentText("Hey Jarvis सुन रहा है — स्क्रीन बंद होने पर mic बंद होगा")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now).setOngoing(true).build()
         startForeground(7413, notification)
-        listen()
+        if (intent?.action == ACTION_ACK_COMPLETE) listen() else if (!awaitingAcknowledgement) listen()
         return START_NOT_STICKY
     }
 
@@ -58,8 +64,8 @@ class WakeWordService : Service() {
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onPartialResults(results: Bundle?) { /* Wait for final phrase to avoid treating partial speech as a command. */ }
-                override fun onResults(results: Bundle?) { process(results); handler.postDelayed(restart, 500) }
-                override fun onError(error: Int) { handler.postDelayed(restart, 1200) }
+                override fun onResults(results: Bundle?) { process(results); if (!awaitingAcknowledgement) handler.postDelayed(restart, 500) }
+                override fun onError(error: Int) { if (!awaitingAcknowledgement) handler.postDelayed(restart, 1200) }
             })
             val lang = if (commandMode) "hi-IN" else "en-IN"
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -76,11 +82,11 @@ class WakeWordService : Service() {
         val phrase = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
         val normalized = phrase.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
         if (!commandMode && (normalized.contains("hey jarvis") || normalized.contains("hey jaws"))) {
-            commandMode = true
+            awaitingAcknowledgement = true
+            commandMode = false
             emit("WAKE", "")
             handler.removeCallbacks(restart)
             recognizer?.cancel()
-            handler.postDelayed(restart, 1800)
         } else if (commandMode && phrase.isNotBlank()) {
             commandMode = false
             emit("COMMAND", phrase)
@@ -105,5 +111,6 @@ class WakeWordService : Service() {
     companion object {
         const val EVENT = "com.myjarvis.app.WAKE_EVENT"
         private const val CHANNEL = "jarvis_mic"
+        const val ACTION_ACK_COMPLETE = "com.myjarvis.app.ACK_COMPLETE"
     }
 }
