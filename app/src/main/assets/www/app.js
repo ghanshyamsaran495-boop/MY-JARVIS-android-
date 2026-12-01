@@ -5,7 +5,8 @@ function addBubble(text,who="bot"){const d=document.createElement("div");d.class
 function say(text){if(!$("speakReply").checked||!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}
 function setStatus(t,online=false){$("status").textContent=t;$("mode").textContent=online?"ONLINE":"OFFLINE"}
 function openUrl(url){if(window.AndroidJarvis?.openExternal)AndroidJarvis.openExternal(url);else window.open(url,"_blank","noopener")}
-function launchApp(id){if(window.AndroidJarvis?.launchApp)AndroidJarvis.launchApp(id);else addBubble("ऐप खोलने के लिए Android ऐप ज़रूरी है।")}\nfunction launchAnyApp(name){if(window.AndroidJarvis?.launchAppByName)AndroidJarvis.launchAppByName(name);else addBubble("यह सुविधा Android ऐप में उपलब्ध है।")}
+function launchApp(id){if(window.AndroidJarvis?.launchApp)AndroidJarvis.launchApp(id);else addBubble("ऐप खोलने के लिए Android ऐप ज़रूरी है।")}
+function launchAnyApp(name){if(window.AndroidJarvis?.launchAppByName)AndroidJarvis.launchAppByName(name);else addBubble("यह सुविधा Android ऐप में उपलब्ध है।")}
 window.onNativeAppLaunchResult=(message)=>addBubble(message);
 function offlineCommand(raw){const q=raw.toLowerCase().trim();
 const appCommands=[
@@ -16,8 +17,8 @@ const appCommands=[
  [/youtube|यूट्यूब/,"youtube","YouTube"],
  [/gmail|जीमेल/,"gmail","Gmail"],
  [/maps|map|मैप|गूगल मैप/,"maps","Google Maps"],
- [/free\\s?fire\\s?max|फ्री\\s?फायर\\s?मैक्स/,"freefiremax","Free Fire MAX"],
- [/free\\s?fire|फ्री\\s?फायर|फ्रीफायर/,"freefire","Free Fire"]
+ [/free\s?fire\s?max|फ्री\s?फायर\s?मैक्स/,"freefiremax","Free Fire MAX"],
+ [/free\s?fire|फ्री\s?फायर|फ्रीफायर/,"freefire","Free Fire"]
 ];
 if(/खोल|open|चलाओ|चालू करो|launch|start/.test(q)){const match=appCommands.find(x=>x[0].test(q));if(match){launchApp(match[1]);return match[2]+" खोलने की कोशिश कर रहा हूँ।"}launchAnyApp(raw);return "आपके फोन में "+raw+" नाम का ऐप खोजकर खोलने की कोशिश कर रहा हूँ।"}
 
@@ -32,7 +33,7 @@ const nativePending=new Map();
 window.onNativeGeminiResponse=(result)=>{const pending=nativePending.get(result.id);if(!pending)return;nativePending.delete(result.id);if(result.text.startsWith("ERROR: "))pending.reject(new Error(result.text.slice(7)));else pending.resolve(result.text)};
 function buildMemoryContext(){
  const items=getMemories().slice(-20).map(v=>String(v).slice(0,300));
- return items.length?"उपयोगकर्ता की सेव की गई Memory (इसे निजी संदर्भ मानो; जरूरत होने पर ही उपयोग करो):\\n"+items.map((v,i)=>(i+1)+". "+v).join("\\n")+"\\n\\n":"";
+ return items.length?"उपयोगकर्ता की सेव की गई Memory (इसे निजी संदर्भ मानो; जरूरत होने पर ही उपयोग करो):\n"+items.map((v,i)=>(i+1)+". "+v).join("\n")+"\n\n":"";
 }
 async function askGemini(text){
  if(!apiKey)throw new Error("AI चालू करने के लिए Settings में Gemini API key जोड़ें।");
