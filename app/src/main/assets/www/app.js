@@ -3,6 +3,8 @@ const chat=$("chat"),promptBox=$("prompt");
 let apiKey=localStorage.getItem("jarvis_gemini_key")||"";$("apiKey").value=apiKey;
 function addBubble(text,who="bot"){const d=document.createElement("div");d.className="bubble "+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
 function say(text){if(!$("speakReply").checked||!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}
+// Called by the future native Hey Jarvis wake-word detector. Keep the acknowledgement to one word.
+window.onWakeWordDetected=()=>{if(!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";speechSynthesis.speak(u)};
 function setStatus(t,online=false){$("status").textContent=t;$("mode").textContent=online?"ONLINE":"OFFLINE"}
 function openUrl(url){if(window.AndroidJarvis?.openExternal)AndroidJarvis.openExternal(url);else window.open(url,"_blank","noopener")}
 function launchApp(id){if(window.AndroidJarvis?.launchApp)AndroidJarvis.launchApp(id);else addBubble("ऐप खोलने के लिए Android ऐप ज़रूरी है।")}
