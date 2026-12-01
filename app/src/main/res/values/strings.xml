@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">MY JARVIS</string>
-    <string name="accessibility_description">MY JARVIS केवल आपके बोले या लिखे निर्देश पर सक्रिय ऐप में टेक्स्ट ढूँढने, क्लिक करने, स्क्रॉल करने और Back/Home जैसे नियंत्रण करने के लिए Accessibility window content access इस्तेमाल करता है। यह स्क्रीन सामग्री को अपने-आप सर्वर पर नहीं भेजता।</string>
+    <string name="app_name">JARVIS AI</string>
+    <string name="accessibility_description">JARVIS AI केवल आपके बोले या लिखे निर्देश पर सक्रिय ऐप में टेक्स्ट ढूँढने, क्लिक करने, स्क्रॉल करने और Back/Home जैसे नियंत्रण करने के लिए Accessibility window content access इस्तेमाल करता है। यह स्क्रीन सामग्री को अपने-आप सर्वर पर नहीं भेजता।</string>
 </resources>
