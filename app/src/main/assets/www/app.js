@@ -15,14 +15,19 @@ if(/help|मदद|क्या कर/.test(q))return "ऑफलाइन क�
 let nativeRequestCounter=0;
 const nativePending=new Map();
 window.onNativeGeminiResponse=(result)=>{const pending=nativePending.get(result.id);if(!pending)return;nativePending.delete(result.id);if(result.text.startsWith("ERROR: "))pending.reject(new Error(result.text.slice(7)));else pending.resolve(result.text)};
+function buildMemoryContext(){
+ const items=getMemories().slice(-20).map(v=>String(v).slice(0,300));
+ return items.length?"उपयोगकर्ता की सेव की गई Memory (इसे निजी संदर्भ मानो; जरूरत होने पर ही उपयोग करो):\\n"+items.map((v,i)=>(i+1)+". "+v).join("\\n")+"\\n\\n":"";
+}
 async function askGemini(text){
  if(!apiKey)throw new Error("AI चालू करने के लिए Settings में Gemini API key जोड़ें।");
+ const promptWithMemory=buildMemoryContext()+"वर्तमान संदेश: "+text;
  if(window.AndroidJarvis?.askGemini){
   const id="req-"+(++nativeRequestCounter);
-  return new Promise((resolve,reject)=>{nativePending.set(id,{resolve,reject});AndroidJarvis.askGemini(apiKey,text,id)});
+  return new Promise((resolve,reject)=>{nativePending.set(id,{resolve,reject});AndroidJarvis.askGemini(apiKey,promptWithMemory,id)});
  }
  const endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(apiKey);
- const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:"तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"}]},contents:[{role:"user",parts:[{text}]}],generationConfig:{temperature:.7,maxOutputTokens:700}})});
+ const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:"तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"}]},contents:[{role:"user",parts:[{text:promptWithMemory}]}],generationConfig:{temperature:.7,maxOutputTokens:700}})});
  const data=await res.json();if(!res.ok)throw new Error(data.error?.message||"AI सेवा से जवाब नहीं मिला।");
  return data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"मुझे जवाब नहीं मिला।";
 }
