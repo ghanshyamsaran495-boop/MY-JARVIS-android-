@@ -5,7 +5,20 @@ function addBubble(text,who="bot"){const d=document.createElement("div");d.class
 function say(text){if(!$("speakReply").checked||!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}
 function setStatus(t,online=false){$("status").textContent=t;$("mode").textContent=online?"ONLINE":"OFFLINE"}
 function openUrl(url){if(window.AndroidJarvis?.openExternal)AndroidJarvis.openExternal(url);else window.open(url,"_blank","noopener")}
+function launchApp(id){if(window.AndroidJarvis?.launchApp)AndroidJarvis.launchApp(id);else addBubble("ऐप खोलने के लिए Android ऐप ज़रूरी है।")}
+window.onNativeAppLaunchResult=(message)=>addBubble(message);
 function offlineCommand(raw){const q=raw.toLowerCase().trim();
+const appCommands=[
+ [/whatsapp|व्हाट्सऐप|वाट्सऐप/,"whatsapp","WhatsApp"],
+ [/instagram|इंस्टाग्राम/,"instagram","Instagram"],
+ [/facebook|फेसबुक/,"facebook","Facebook"],
+ [/chrome|क्रोम/,"chrome","Chrome"],
+ [/youtube|यूट्यूब/,"youtube","YouTube"],
+ [/gmail|जीमेल/,"gmail","Gmail"],
+ [/maps|map|मैप|गूगल मैप/,"maps","Google Maps"]
+];
+if(/खोल|open|चलाओ|चालू करो/.test(q)){const match=appCommands.find(x=>x[0].test(q));if(match){launchApp(match[1]);return match[2]+" खोलने की कोशिश कर रहा हूँ।"}}
+
 if(/समय|time/.test(q))return "अभी समय है "+new Intl.DateTimeFormat("hi-IN",{hour:"numeric",minute:"2-digit"}).format(new Date())+"।";
 if(/तारीख|दिनांक|date|आज कौन सा दिन/.test(q))return "आज "+new Intl.DateTimeFormat("hi-IN",{dateStyle:"full"}).format(new Date())+" है।";
 if(/youtube|यूट्यूब/.test(q)){openUrl("https://m.youtube.com");return "YouTube खोल रहा हूँ।"}
