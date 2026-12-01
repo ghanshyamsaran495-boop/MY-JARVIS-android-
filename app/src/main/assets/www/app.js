@@ -4,7 +4,7 @@ let apiKey=localStorage.getItem("jarvis_gemini_key")||"";$("apiKey").value=apiKe
 function addBubble(text,who="bot"){const d=document.createElement("div");d.className="bubble "+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
 function say(text){if(!$("speakReply").checked||!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
-window.onWakeWordDetected=()=>{if(!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";speechSynthesis.speak(u)};
+window.onWakeWordDetected=()=>{const resume=()=>{try{AndroidJarvis?.wakeAcknowledgementFinished?.()}catch(_){}};if(!("speechSynthesis"in window)){resume();return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";u.onend=resume;u.onerror=resume;speechSynthesis.speak(u)};
 window.onWakeWordStatus=active=>{ $("wakeStatus").textContent=active?"Hey Jarvis सुन रहा है। स्क्रीन बंद होते ही सेवा बंद होगी।":"Wake word बंद है।"; };
 window.onWakeWordError=message=>{ $("wakeStatus").textContent="Wake word error: "+message; addBubble("Wake word: "+message); };
 if($("wakeStart")) $("wakeStart").onclick=()=>{ if(window.AndroidJarvis?.startHeyJarvis) AndroidJarvis.startHeyJarvis(); else addBubble("यह सुविधा Android ऐप में उपलब्ध है।"); };
