@@ -3,6 +3,11 @@ package com.myjarvis.app
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -20,6 +25,18 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val voiceRequestCode = 7412
+    private val wakePermissionCode = 7414
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val type = intent?.getStringExtra("type")
+            val spoken = intent?.getStringExtra("text") ?: ""
+            when (type) {
+                "WAKE" -> webView.evaluateJavascript("window.onWakeWordDetected && window.onWakeWordDetected()", null)
+                "COMMAND" -> webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote(spoken) + ")", null)
+                "ERROR" -> webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(spoken) + ")", null)
+            }
+        }
+    }
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +49,9 @@ class MainActivity : Activity() {
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(JarvisBridge(), "AndroidJarvis")
         setContentView(webView)
+        val wakeFilter = IntentFilter(WakeWordService.EVENT)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeReceiver, wakeFilter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(wakeReceiver, wakeFilter)
         if (savedInstanceState == null) {
             webView.loadUrl("file:///android_asset/www/index.html")
         } else {
@@ -40,6 +60,20 @@ class MainActivity : Activity() {
     }
 
     inner class JarvisBridge {
+        @JavascriptInterface
+        fun startHeyJarvis() {
+            runOnUiThread {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionCode)
+                } else startWakeWordService()
+            }
+        }
+
+        @JavascriptInterface
+        fun stopHeyJarvis() {
+            stopService(Intent(this@MainActivity, WakeWordService::class.java))
+        }
+
         @JavascriptInterface
         fun openAccessibilitySettings() {
             runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -164,6 +198,24 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun startWakeWordService() {
+        val intent = Intent(this, WakeWordService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == wakePermissionCode) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startWakeWordService()
+            else webView.evaluateJavascript("window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली')", null)
+        }
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
