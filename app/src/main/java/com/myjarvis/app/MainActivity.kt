@@ -46,7 +46,49 @@ class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
-        webView.webViewClient = WebViewClient()
+        webView.settings.allowFileAccess = true
+        webView.settings.allowContentAccess = false
+        webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        webView.settings.javaScriptCanOpenWindowsAutomatically = false
+        webView.settings.setSupportMultipleWindows(false)
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                val uri = request.url
+                val localAsset = uri.scheme == "file" &&
+                    (uri.path?.startsWith("/android_asset/www/") == true)
+                if (localAsset) return false
+
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: ActivityNotFoundException) { }
+                }
+                return true
+            }
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                val uri = android.net.Uri.parse(url)
+                val localAsset = uri.scheme == "file" &&
+                    (uri.path?.startsWith("/android_asset/www/") == true)
+                if (localAsset) return false
+
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: ActivityNotFoundException) { }
+                }
+                return true
+            }
+
+            override fun onReceivedSslError(
+                view: WebView,
+                handler: android.webkit.SslErrorHandler,
+                error: android.net.http.SslError
+            ) {
+                handler.cancel()
+            }
+        }
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(JarvisBridge(), "AndroidJarvis")
         setContentView(webView)
