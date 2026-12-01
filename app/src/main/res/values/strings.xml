@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">MY JARVIS</string>
+    <string name="accessibility_description">MY JARVIS को अन्य ऐप्स में बेसिक नियंत्रण की अनुमति दें</string>
 </resources>

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -39,6 +40,23 @@ class MainActivity : Activity() {
     }
 
     inner class JarvisBridge {
+        @JavascriptInterface
+        fun openAccessibilitySettings() {
+            runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+
+        @JavascriptInterface
+        fun accessibilityAction(action: String): Boolean =
+            JarvisAccessibilityService.instance?.performGlobal(action) ?: false
+
+        @JavascriptInterface
+        fun clickVisibleText(target: String): Boolean =
+            JarvisAccessibilityService.instance?.clickText(target) ?: false
+
+        @JavascriptInterface
+        fun scrollScreen(direction: String): Boolean =
+            JarvisAccessibilityService.instance?.scroll(direction) ?: false
+
         @JavascriptInterface
         fun askGemini(apiKey: String, prompt: String, callbackId: String) {
             thread {
