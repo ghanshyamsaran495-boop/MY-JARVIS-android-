@@ -57,7 +57,7 @@ class WakeWordService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
-                override fun onPartialResults(results: Bundle?) { process(results) }
+                override fun onPartialResults(results: Bundle?) { /* Wait for final phrase to avoid treating partial speech as a command. */ }
                 override fun onResults(results: Bundle?) { process(results); handler.postDelayed(restart, 500) }
                 override fun onError(error: Int) { handler.postDelayed(restart, 1200) }
             })
@@ -80,7 +80,7 @@ class WakeWordService : Service() {
             emit("WAKE", "")
             handler.removeCallbacks(restart)
             recognizer?.cancel()
-            handler.postDelayed(restart, 1300)
+            handler.postDelayed(restart, 1800)
         } else if (commandMode && phrase.isNotBlank()) {
             commandMode = false
             emit("COMMAND", phrase)
