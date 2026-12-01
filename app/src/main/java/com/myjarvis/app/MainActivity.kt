@@ -91,7 +91,9 @@ class MainActivity : Activity() {
                 "chrome" to "com.android.chrome",
                 "youtube" to "com.google.android.youtube",
                 "gmail" to "com.google.android.gm",
-                "maps" to "com.google.android.apps.maps"
+                "maps" to "com.google.android.apps.maps",
+                "freefire" to "com.dts.freefireth",
+                "freefiremax" to "com.dts.freefiremax"
             )
             val packageName = allowed[appId] ?: return
             runOnUiThread {
