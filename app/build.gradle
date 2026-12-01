@@ -17,8 +17,8 @@ android {
         applicationId 'com.myjarvis.app'
         minSdk 23
         targetSdk 35
-        versionCode 2
-        versionName '1.0.1'
+        versionCode 3
+        versionName '1.0.2'
     }
 
     signingConfigs {
@@ -34,9 +34,10 @@ android {
 
     buildTypes {
         release {
-            if (hasReleaseSigning) {
-                signingConfig signingConfigs.release
+            if (!hasReleaseSigning) {
+                throw new GradleException("Release signing secrets are missing. Refusing to create an unsigned release APK.")
             }
+            signingConfig signingConfigs.release
             minifyEnabled false
         }
     }
