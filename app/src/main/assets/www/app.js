@@ -33,3 +33,13 @@ $("clearKey").onclick=()=>{apiKey="";$("apiKey").value="";localStorage.removeIte
 window.onNativeVoiceResult=(spoken)=>{if(spoken.startsWith("ERROR: "))addBubble(spoken.slice(7));else if(spoken){promptBox.value=spoken;send(spoken)}setStatus("मैं तैयार हूँ।")};
 $("mic").onclick=()=>{if(window.AndroidJarvis?.startVoiceRecognition){setStatus("सुन रहा हूँ…");AndroidJarvis.startVoiceRecognition($("voiceLang").value);return}const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addBubble("इस ब्राउज़र में voice recognition उपलब्ध नहीं है।");return}const r=new SR();r.lang=$("voiceLang").value;r.interimResults=false;r.maxAlternatives=1;setStatus("सुन रहा हूँ…");r.onresult=e=>{promptBox.value=e.results[0][0].transcript;send(promptBox.value)};r.onerror=e=>{addBubble("माइक समस्या: "+e.error);setStatus("मैं तैयार हूँ।")};r.onend=()=>setStatus("मैं तैयार हूँ।");r.start()};
 window.addEventListener("online",()=>setStatus("इंटरनेट उपलब्ध",true));window.addEventListener("offline",()=>setStatus("ऑफलाइन"));setStatus(navigator.onLine?"मैं तैयार हूँ।":"ऑफलाइन");
+
+// Local memory: stored only in this app's WebView storage on this phone.
+const MEMORY_KEY="my_jarvis_memory_v1";
+function getMemories(){try{return JSON.parse(localStorage.getItem(MEMORY_KEY)||"[]")}catch(_){return []}}
+function renderMemories(){const box=$("memoryList");if(!box)return;box.replaceChildren();const items=getMemories();if(!items.length){box.textContent="अभी कोई Memory सेव नहीं है।";return}items.forEach((item,index)=>{const row=document.createElement("div");row.className="bubble bot";const span=document.createElement("span");span.textContent=item;const del=document.createElement("button");del.textContent="हटाएँ";del.onclick=()=>{const next=getMemories();next.splice(index,1);localStorage.setItem(MEMORY_KEY,JSON.stringify(next));renderMemories()};row.append(span,del);box.appendChild(row)})}
+if($("saveMemory"))$("saveMemory").onclick=()=>{const value=$("memoryInput").value.trim();if(!value)return;const items=getMemories();items.push(value);localStorage.setItem(MEMORY_KEY,JSON.stringify(items));$("memoryInput").value="";renderMemories();addBubble("यह बात इस फोन की JARVIS Memory में सेव हो गई।")};
+if($("clearMemory"))$("clearMemory").onclick=()=>{if(confirm("क्या सारी Memory हटानी है?")){localStorage.removeItem(MEMORY_KEY);renderMemories();addBubble("सारी Memory हटा दी गई।")}};
+renderMemories();
+document.querySelectorAll("[data-fb]").forEach(button=>button.addEventListener("click",()=>send(button.dataset.fb)));
+if($("metaSuite"))$("metaSuite").onclick=()=>openUrl("https://business.facebook.com/");
