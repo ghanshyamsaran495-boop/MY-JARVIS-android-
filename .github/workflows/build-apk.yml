@@ -1,4 +1,4 @@
-name: Build MY JARVIS Signed Release APK
+name: Build JARVIS AI Signed Release APK
 
 on:
   workflow_dispatch:
@@ -73,10 +73,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: MY JARVIS 1.0.2 — Signed Release APK
+          name: JARVIS AI 1.0.2 — Signed Release APK
           body: |
-            MY JARVIS signed release build.
-            Package: com.myjarvis.app
+            JARVIS AI signed release build.
+            Package: com.jarvisai.assistant
             Version: 1.0.2 (versionCode 3)
             This is the release APK, not app-debug.apk.
             APK signature verification is included in the workflow artifact.
