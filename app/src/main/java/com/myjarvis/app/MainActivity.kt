@@ -71,6 +71,12 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun wakeAcknowledgementFinished() {
+            val intent = Intent(this@MainActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_ACK_COMPLETE)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        }
+
+        @JavascriptInterface
         fun stopHeyJarvis() {
             stopService(Intent(this@MainActivity, WakeWordService::class.java))
         }
