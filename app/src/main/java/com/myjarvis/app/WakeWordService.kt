@@ -3,6 +3,7 @@ package com.myjarvis.app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -37,15 +38,19 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         if (intent?.action == ACTION_ACK_COMPLETE && awaitingAcknowledgement) {
             awaitingAcknowledgement = false
             commandMode = true
             handler.removeCallbacks(restart)
         }
+        val stopIntent = PendingIntent.getService(this, 7415, Intent(this, WakeWordService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("MY JARVIS सक्रिय")
-            .setContentText("Hey Jarvis सुन रहा है — स्क्रीन बंद होने पर mic बंद होगा")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now).setOngoing(true).build()
+            .setContentText("Hey Jarvis सुन रहा है — बंद करने के लिए Stop दबाएँ")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .addAction(android.R.drawable.ic_media_pause, "Stop microphone", stopIntent)
+            .setOngoing(true).build()
         startForeground(7413, notification)
         if (intent?.action == ACTION_ACK_COMPLETE) listen() else if (!awaitingAcknowledgement) listen()
         return START_NOT_STICKY
@@ -112,5 +117,6 @@ class WakeWordService : Service() {
         const val EVENT = "com.myjarvis.app.WAKE_EVENT"
         private const val CHANNEL = "jarvis_mic"
         const val ACTION_ACK_COMPLETE = "com.myjarvis.app.ACK_COMPLETE"
+        const val ACTION_STOP = "com.myjarvis.app.STOP_WAKE_WORD"
     }
 }
