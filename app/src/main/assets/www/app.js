@@ -15,7 +15,9 @@ const appCommands=[
  [/chrome|क्रोम/,"chrome","Chrome"],
  [/youtube|यूट्यूब/,"youtube","YouTube"],
  [/gmail|जीमेल/,"gmail","Gmail"],
- [/maps|map|मैप|गूगल मैप/,"maps","Google Maps"]
+ [/maps|map|मैप|गूगल मैप/,"maps","Google Maps"],
+ [/free\\s?fire\\s?max|फ्री\\s?फायर\\s?मैक्स/,"freefiremax","Free Fire MAX"],
+ [/free\\s?fire|फ्री\\s?फायर|फ्रीफायर/,"freefire","Free Fire"]
 ];
 if(/खोल|open|चलाओ|चालू करो/.test(q)){const match=appCommands.find(x=>x[0].test(q));if(match){launchApp(match[1]);return match[2]+" खोलने की कोशिश कर रहा हूँ।"}}
 
