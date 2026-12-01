@@ -49,3 +49,4 @@ jobs:
             This is a debug build for testing. Android and Play Protect may still show security warnings.
           files: MY-JARVIS.apk
           make_latest: true
+          overwrite_files: true
