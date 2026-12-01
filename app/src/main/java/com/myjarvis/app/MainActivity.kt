@@ -1,6 +1,7 @@
 package com.myjarvis.app
 
 import android.app.Activity
+import android.provider.Settings
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -129,6 +130,23 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun openAccessibilitySettings() {
+            runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+
+        @JavascriptInterface
+        fun accessibilityAction(action: String): Boolean =
+            JarvisAccessibilityService.instance?.global(action) ?: false
+
+        @JavascriptInterface
+        fun clickVisibleText(text: String): Boolean =
+            JarvisAccessibilityService.instance?.clickText(text) ?: false
+
+        @JavascriptInterface
+        fun scrollScreen(direction: String): Boolean =
+            JarvisAccessibilityService.instance?.scroll(direction) ?: false
 
         @JavascriptInterface
         fun startVoiceRecognition(language: String) {
