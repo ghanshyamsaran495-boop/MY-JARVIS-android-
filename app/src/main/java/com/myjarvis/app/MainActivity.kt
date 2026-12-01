@@ -104,6 +104,33 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun launchAppByName(requestedName: String) {
+            val wanted = requestedName.lowercase(Locale.ROOT)
+                .replace(Regex("^(jarvis\\s*)?(please\\s*)?(open|launch|start|खोलो|खोल|चलाओ|चालू करो)\\s*"), "")
+                .trim()
+            if (wanted.isBlank()) return
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val matches = packageManager.queryIntentActivities(intent, 0)
+                    val match = matches.firstOrNull { info ->
+                        val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT)
+                        label == wanted || label.contains(wanted) || wanted.contains(label)
+                    }
+                    if (match != null) {
+                        val launch = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+                        if (launch != null) startActivity(launch)
+                        else webView.evaluateJavascript("window.onNativeAppLaunchResult('इस ऐप को खोल नहीं पाया।')", null)
+                    } else {
+                        webView.evaluateJavascript("window.onNativeAppLaunchResult('यह ऐप नहीं मिला। ऐप का सही नाम बोलें।')", null)
+                    }
+                } catch (_: Exception) {
+                    webView.evaluateJavascript("window.onNativeAppLaunchResult('ऐप की सूची नहीं पढ़ पाया।')", null)
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun startVoiceRecognition(language: String) {
             runOnUiThread {
                 try {
