@@ -1,14 +1,24 @@
 package com.myjarvis.app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private val voiceRequestCode = 7412
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,11 +29,84 @@ class MainActivity : Activity() {
         webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(JarvisBridge(), "AndroidJarvis")
         setContentView(webView)
         if (savedInstanceState == null) {
             webView.loadUrl("file:///android_asset/www/index.html")
         } else {
             webView.restoreState(savedInstanceState)
+        }
+    }
+
+    inner class JarvisBridge {
+        @JavascriptInterface
+        fun askGemini(apiKey: String, prompt: String, callbackId: String) {
+            thread {
+                val result = try {
+                    val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8"))
+                    val connection = endpoint.openConnection() as HttpURLConnection
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 20000
+                    connection.readTimeout = 30000
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    val body = JSONObject().apply {
+                        put("systemInstruction", JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", "तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"))))
+                        put("contents", org.json.JSONArray().put(JSONObject().put("role", "user").put("parts", org.json.JSONArray().put(JSONObject().put("text", prompt)))))
+                        put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 700))
+                    }
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream.bufferedReader().use { it.readText() }
+                    connection.disconnect()
+                    val json = JSONObject(response)
+                    if (code !in 200..299) throw Exception(json.optJSONObject("error")?.optString("message") ?: "HTTP $code")
+                    val parts = json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                    val answer = StringBuilder()
+                    if (parts != null) for (i in 0 until parts.length()) answer.append(parts.optJSONObject(i)?.optString("text").orEmpty())
+                    if (answer.isEmpty()) "मुझे जवाब नहीं मिला।" else answer.toString()
+                } catch (e: Exception) {
+                    "ERROR: " + (e.message ?: "नेटवर्क समस्या")
+                }
+                val payload = JSONObject().put("id", callbackId).put("text", result).toString()
+                runOnUiThread { webView.evaluateJavascript("window.onNativeGeminiResponse($payload)", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun openExternal(url: String) {
+            runOnUiThread {
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                catch (_: ActivityNotFoundException) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun startVoiceRecognition(language: String) {
+            runOnUiThread {
+                try {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "MY JARVIS को अपना कमांड बोलें")
+                    }
+                    startActivityForResult(intent, voiceRequestCode)
+                } catch (_: ActivityNotFoundException) {
+                    webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: इस फोन में voice recognition सेवा उपलब्ध नहीं है।')", null)
+                }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == voiceRequestCode) {
+            val spoken = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+            val value = JSONObject.quote(spoken ?: "")
+            webView.evaluateJavascript("window.onNativeVoiceResult($value)", null)
         }
     }
 
