@@ -83,6 +83,25 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun launchApp(appId: String) {
+            val allowed = mapOf(
+                "whatsapp" to "com.whatsapp",
+                "instagram" to "com.instagram.android",
+                "facebook" to "com.facebook.katana",
+                "chrome" to "com.android.chrome",
+                "youtube" to "com.google.android.youtube",
+                "gmail" to "com.google.android.gm",
+                "maps" to "com.google.android.apps.maps"
+            )
+            val packageName = allowed[appId] ?: return
+            runOnUiThread {
+                val launch = packageManager.getLaunchIntentForPackage(packageName)
+                if (launch != null) startActivity(launch)
+                else webView.evaluateJavascript("window.onNativeAppLaunchResult('यह ऐप फोन में इंस्टॉल नहीं है।')", null)
+            }
+        }
+
+        @JavascriptInterface
         fun startVoiceRecognition(language: String) {
             runOnUiThread {
                 try {
