@@ -1,6 +1,19 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <queries>\n        <intent>\n            <action android:name="android.intent.action.MAIN" />\n            <category android:name="android.intent.category.LAUNCHER" />\n        </intent>\n        <package android:name="com.whatsapp" />\n        <package android:name="com.instagram.android" />\n        <package android:name="com.facebook.katana" />\n        <package android:name="com.android.chrome" />\n        <package android:name="com.google.android.youtube" />\n        <package android:name="com.google.android.gm" />\n        <package android:name="com.google.android.apps.maps" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.google.android.apps.maps" />
         <package android:name="com.dts.freefireth" />
-        <package android:name="com.dts.freefiremax" />\n    </queries>
+        <package android:name="com.dts.freefiremax" />
+    </queries>
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
