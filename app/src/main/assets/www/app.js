@@ -34,7 +34,7 @@ let wakeActive=false;
 function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन लॉक पर चलना फोन की अनुमति और battery settings पर निर्भर है।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
 window.onWakeWordStatus=active=>setWakeState(active);
 window.onWakeWordError=message=>{setWakeState(false);$("wakeStatus").textContent="Wake word error: "+message;addBubble("Wake word: "+message);};
-function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();setWakeState(true);}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}
+function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}
 if($("wakeToggle")) $("wakeToggle").onclick=()=>{if(wakeActive){window.AndroidJarvis?.stopHeyJarvis?.();setWakeState(false);}else startWake();};
 if($("wakeStart")) $("wakeStart").onclick=startWake;
 if($("wakeStop")) $("wakeStop").onclick=()=>{if(window.AndroidJarvis?.stopHeyJarvis)AndroidJarvis.stopHeyJarvis();setWakeState(false);};
