@@ -5,16 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 
 class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
@@ -22,6 +21,7 @@ class WakeWordService : Service() {
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -31,70 +31,142 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_STICKY }
-        if (intent?.action == ACTION_ACK_COMPLETE && awaitingAcknowledgement) {
+        if (intent?.action == ACTION_STOP) {
+            handler.removeCallbacksAndMessages(null)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_ACK_COMPLETE) {
             awaitingAcknowledgement = false
             commandMode = true
             handler.removeCallbacks(restart)
+            try { recognizer?.cancel() } catch (_: Exception) {}
         }
-        val stopIntent = PendingIntent.getService(this, 7415, Intent(this, WakeWordService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+        val stopIntent = PendingIntent.getService(
+            this, 7415,
+            Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("MY JARVIS सक्रिय")
-            .setContentText("Hey Jarvis सक्रिय है — स्क्रीन लॉक होने पर भी सुन सकता है। Stop दबाकर बंद करें")
+            .setContentText("Hey Jarvis सुन रहा है। बंद करने के लिए Stop दबाएँ")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .addAction(android.R.drawable.ic_media_pause, "Stop microphone", stopIntent)
-            .setOngoing(true).build()
+            .setOngoing(true)
+            .build()
         startForeground(7413, notification)
-        if (intent?.action == ACTION_ACK_COMPLETE) listen() else if (!awaitingAcknowledgement) listen()
+
+        if (intent?.action == ACTION_ACK_COMPLETE) {
+            // Let the native "Yes" acknowledgement finish before opening the command microphone.
+            handler.postDelayed(restart, 900)
+        } else if (recognizer == null && !awaitingAcknowledgement) {
+            listen()
+        }
         return START_NOT_STICKY
     }
 
+    private fun scheduleRestart(delayMs: Long) {
+        if (awaitingAcknowledgement) return
+        handler.removeCallbacks(restart)
+        handler.postDelayed(restart, delayMs)
+    }
+
     private fun listen() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { emit("ERROR", "Speech recognition उपलब्ध नहीं है"); stopSelf(); return }
+        if (awaitingAcknowledgement) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            emit("ERROR", "इस फोन में Speech Recognition उपलब्ध नहीं है")
+            stopSelf()
+            return
+        }
+
         try {
-            recognizer?.destroy()
-            recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(object : RecognitionListener {
+            handler.removeCallbacks(restart)
+            val old = recognizer
+            recognizer = null
+            try { old?.destroy() } catch (_: Exception) {}
+
+            val current = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+            recognizer = current
+            current.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
-                override fun onPartialResults(results: Bundle?) { /* Wait for final phrase to avoid treating partial speech as a command. */ }
+                override fun onPartialResults(results: Bundle?) {}
+
                 override fun onResults(results: Bundle?) {
-                    process(results)
-                    if (!awaitingAcknowledgement && !commandMode) handler.postDelayed(restart, 500)
+                    if (recognizer !== current) return
+                    val handledWake = process(results)
+                    if (handledWake) return
+                    scheduleRestart(450)
                 }
-                override fun onError(error: Int) { if (!awaitingAcknowledgement) handler.postDelayed(restart, 1200) }
+
+                override fun onError(error: Int) {
+                    if (recognizer !== current || awaitingAcknowledgement) return
+                    // SpeechRecognizer commonly ends a listening session with NO_MATCH or timeout.
+                    // Restart one session at a time rather than stacking restart callbacks.
+                    scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800 else 900)
+                }
             })
-            val lang = if (commandMode) "hi-IN" else "en-IN"
+
+            val commandLanguage = getSharedPreferences("jarvis_tts", MODE_PRIVATE)
+                .getString("voice_language", "hi-IN") ?: "hi-IN"
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (commandMode) commandLanguage else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (commandMode) commandLanguage else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
-            recognizer?.startListening(request)
-        } catch (_: Exception) { handler.postDelayed(restart, 1500) }
+            current.startListening(request)
+        } catch (_: Exception) {
+            scheduleRestart(1500)
+        }
     }
 
-    private fun process(bundle: Bundle?) {
-        val phrase = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-        val normalized = phrase.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
-        if (!commandMode && (normalized.contains("jarvis") || normalized.contains("hey jaws") || phrase.lowercase().contains("जार्विस") || phrase.lowercase().contains("जर्विस"))) {
+    // Returns true when a wake phrase was handled and the service is waiting for acknowledgement.
+    private fun process(bundle: Bundle?): Boolean {
+        val phrase = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+        if (phrase.isBlank()) return false
+
+        val normalized = phrase.lowercase()
+            .replace(Regex("[^a-z\\u0900-\\u097F ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+        if (!commandMode && (
+                normalized.contains("jarvis") ||
+                normalized.contains("hey jaws") ||
+                normalized.contains("जार्विस") ||
+                normalized.contains("जर्विस") ||
+                normalized.contains("जार्विस")
+            )
+        ) {
             awaitingAcknowledgement = true
             commandMode = false
-            emit("WAKE", "")
             handler.removeCallbacks(restart)
-            recognizer?.cancel()
-        } else if (commandMode && phrase.isNotBlank()) {
+            emit("WAKE", "")
+            try { recognizer?.cancel() } catch (_: Exception) {}
+            return true
+        }
+
+        if (commandMode) {
             commandMode = false
             emit("COMMAND", phrase)
             handler.removeCallbacks(restart)
-            recognizer?.cancel()
-            handler.removeCallbacks(restart)
+            try { recognizer?.cancel() } catch (_: Exception) {}
+            return false
         }
+        return false
     }
 
     private fun emit(type: String, text: String) {
@@ -102,11 +174,13 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
-        emit("STOPPED", "")
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+        emit("STOPPED", "")
         super.onDestroy()
     }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
