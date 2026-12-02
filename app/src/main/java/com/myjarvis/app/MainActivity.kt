@@ -78,7 +78,7 @@ class MainActivity : Activity() {
                             }
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
-                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { wakeAcknowledgementFinished() }
+                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { webView.evaluateJavascript("AndroidJarvis.wakeAcknowledgementFinished()", null) }
                             }
                         })
                         val queued = pendingPhoneSpeech
