@@ -53,7 +53,7 @@ class WakeWordService : Service() {
             commandMode = false
             awaitingAcknowledgement = false
             destroyRecognizer()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
             stopSelf()
             return START_NOT_STICKY
         }
