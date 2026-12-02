@@ -7,6 +7,23 @@ if($("elevenKey"))$("elevenKey").value=elevenKey;
 async function speakEleven(text){const voice=$("elevenVoice")?.value;if(!elevenKey||!voice)return false;try{const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voice),{method:"POST",headers:{"xi-api-key":elevenKey,"Content-Type":"application/json","Accept":"audio/mpeg"},body:JSON.stringify({text,model_id:"eleven_multilingual_v2",voice_settings:{stability:0.5,similarity_boost:0.75}})});if(!response.ok)throw new Error("ElevenLabs error "+response.status);const blob=await response.blob();if(elevenAudio){elevenAudio.pause();URL.revokeObjectURL(elevenAudio.src)}elevenAudio=new Audio(URL.createObjectURL(blob));await elevenAudio.play();return true}catch(e){addBubble("ElevenLabs आवाज़ नहीं चली: "+e.message+" — फोन की आवाज़ इस्तेमाल कर रहा हूँ।");return false}}
 function say(text){if(!$("speakReply").checked)return;if(elevenKey&&$("elevenVoice")?.value){speakEleven(text).then(ok=>{if(!ok)phoneSpeak(text)});return}phoneSpeak(text)}
 function phoneSpeak(text){if(window.AndroidJarvis?.speak){const started=AndroidJarvis.speak(text,$("voiceLang").value);if(started)return}if("speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}}
+function loadPhoneVoices(){
+ const select=$("defaultVoice");if(!select)return;
+ const language=$("voiceLang")?.value||"hi-IN";
+ select.replaceChildren();
+ const system=document.createElement("option");system.value="";system.textContent="System Default";select.appendChild(system);
+ if(window.AndroidJarvis?.getDefaultVoices){
+  try{
+   const voices=JSON.parse(AndroidJarvis.getDefaultVoices(language)||"[]");
+   voices.forEach(v=>{const option=document.createElement("option");option.value=v.name;option.textContent=v.name+" ("+v.locale+")"+(v.networkRequired?" — Online":"");select.appendChild(option)});
+  }catch(e){addBubble("फोन की आवाज़ें लोड नहीं हुईं: "+e.message)}
+ }else if("speechSynthesis"in window){
+  speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(language.slice(0,2).toLowerCase())).forEach(v=>{const option=document.createElement("option");option.value=v.voiceURI;option.textContent=v.name+" ("+v.lang+")";select.appendChild(option)});
+ }
+ const saved=localStorage.getItem("jarvis_phone_voice")||"";
+ if([...select.options].some(o=>o.value===saved))select.value=saved;
+}
+
 
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
 window.onWakeWordDetected=()=>{const resume=()=>{try{AndroidJarvis?.wakeAcknowledgementFinished?.()}catch(_){}};if(!("speechSynthesis"in window)){resume();return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";u.onend=resume;u.onerror=resume;speechSynthesis.speak(u)};
@@ -83,6 +100,20 @@ if($("metaSuite"))$("metaSuite").onclick=()=>openUrl("https://business.facebook.
 if($("saveElevenKey"))$("saveElevenKey").onclick=()=>{elevenKey=$("elevenKey").value.trim();if(elevenKey)localStorage.setItem("jarvis_eleven_key",elevenKey);else localStorage.removeItem("jarvis_eleven_key");addBubble(elevenKey?"ElevenLabs key इस फोन में सेव हो गई।":"ElevenLabs key हटा दी गई।")};
 if($("loadElevenVoices"))$("loadElevenVoices").onclick=async()=>{if(!elevenKey){addBubble("पहले ElevenLabs API key डालकर सेव करें।");return}try{const res=await fetch("https://api.elevenlabs.io/v1/voices",{headers:{"xi-api-key":elevenKey}});if(!res.ok)throw new Error("HTTP "+res.status);const data=await res.json();const select=$("elevenVoice");select.replaceChildren();const voices=(data.voices||[]).slice().sort((a,b)=>{const ag=String(a.labels?.gender||"").toLowerCase()==="male"?1:0;const bg=String(b.labels?.gender||"").toLowerCase()==="male"?1:0;return bg-ag});voices.forEach(v=>{const option=document.createElement("option");option.value=v.voice_id;const gender=String(v.labels?.gender||"").toLowerCase();option.textContent=v.name+(gender==="male"?" — Male":gender==="female"?" — Female":"");select.appendChild(option)});const saved=localStorage.getItem("jarvis_eleven_voice");if(saved)select.value=saved;else{const firstMale=voices.find(v=>String(v.labels?.gender||"").toLowerCase()==="male");if(firstMale){select.value=firstMale.voice_id;localStorage.setItem("jarvis_eleven_voice",firstMale.voice_id)}}select.onchange=()=>localStorage.setItem("jarvis_eleven_voice",select.value);if(select.options.length)addBubble("ElevenLabs की "+select.options.length+" आवाज़ें मिल गईं।")}catch(e){addBubble("Voices लोड नहीं हुईं: "+e.message)}};
 if($("elevenVoice"))$("elevenVoice").onchange=()=>localStorage.setItem("jarvis_eleven_voice",$("elevenVoice").value);
+if($("defaultVoice"))$("defaultVoice").onchange=()=>{
+ const name=$("defaultVoice").value;localStorage.setItem("jarvis_phone_voice",name);
+ if(window.AndroidJarvis?.setDefaultVoice){const ok=AndroidJarvis.setDefaultVoice(name);if(!ok)addBubble("यह फोन की आवाज़ चुनी नहीं जा सकी।")}
+};
+if($("voiceLang"))$("voiceLang").addEventListener("change",loadPhoneVoices);
+if($("previewPhoneVoice"))$("previewPhoneVoice").onclick=()=>phoneSpeak("नमस्ते! मैं MY JARVIS हूँ। यह आपके फोन की Default Voice है।");
+if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{
+ if($("elevenVoice"))$("elevenVoice").value="";
+ localStorage.removeItem("jarvis_eleven_voice");
+ if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();
+ addBubble("अब फोन की Default Voice इस्तेमाल होगी। Online Voice पर वापस जाने के लिए अपनी Online Voice चुनें।");
+};
+loadPhoneVoices();
+
 if($("previewElevenVoice"))$("previewElevenVoice").onclick=()=>say("नमस्ते! मैं MY JARVIS हूँ।");
 
 
