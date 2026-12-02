@@ -120,7 +120,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun stopHeyJarvis() {
-            stopService(Intent(this@MainActivity, WakeWordService::class.java))\n            runOnUiThread { webView.evaluateJavascript("window.onWakeWordStatus(false)", null) }
+            stopService(Intent(this@MainActivity, WakeWordService::class.java))
+            runOnUiThread { webView.evaluateJavascript("window.onWakeWordStatus(false)", null) }
         }
 
         @JavascriptInterface
