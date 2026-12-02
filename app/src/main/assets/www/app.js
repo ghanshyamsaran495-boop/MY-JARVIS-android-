@@ -11,9 +11,12 @@ function phoneSpeak(text){if(window.AndroidJarvis?.speak){const started=AndroidJ
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
 window.onWakeWordDetected=()=>{const resume=()=>{try{AndroidJarvis?.wakeAcknowledgementFinished?.()}catch(_){}};if(!("speechSynthesis"in window)){resume();return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";u.onend=resume;u.onerror=resume;speechSynthesis.speak(u)};
 let wakeActive=false;
-function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन बंद होते ही सुनना बंद हो जाएगा।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}\nwindow.onWakeWordStatus=active=>setWakeState(active);
+function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन बंद होते ही सुनना बंद हो जाएगा।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
+window.onWakeWordStatus=active=>setWakeState(active);
 window.onWakeWordError=message=>{ $("wakeStatus").textContent="Wake word error: "+message; addBubble("Wake word: "+message); };
-function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();setWakeState(true);}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}\nif($("wakeToggle")) $("wakeToggle").onclick=()=>{if(wakeActive){window.AndroidJarvis?.stopHeyJarvis?.();setWakeState(false);}else startWake();};\nif($("wakeStart")) $("wakeStart").onclick=startWake;
+function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();setWakeState(true);}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}
+if($("wakeToggle")) $("wakeToggle").onclick=()=>{if(wakeActive){window.AndroidJarvis?.stopHeyJarvis?.();setWakeState(false);}else startWake();};
+if($("wakeStart")) $("wakeStart").onclick=startWake;
 if($("wakeStop")) $("wakeStop").onclick=()=>{if(window.AndroidJarvis?.stopHeyJarvis)AndroidJarvis.stopHeyJarvis();setWakeState(false);};
 function setStatus(t,online=false){$("status").textContent=t;$("mode").textContent=online?"ONLINE":"OFFLINE"}
 function openUrl(url){if(window.AndroidJarvis?.openExternal)AndroidJarvis.openExternal(url);else window.open(url,"_blank","noopener")}
