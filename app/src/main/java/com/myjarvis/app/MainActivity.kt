@@ -279,6 +279,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
         super.onDestroy()
     }
 
