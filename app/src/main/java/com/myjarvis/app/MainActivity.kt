@@ -246,6 +246,19 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun setVoiceLanguage(language: String): Boolean {
+            if (!ttsReady) return false
+            return try {
+                val outputLanguage = if (language == "auto") "hi-IN" else language
+                val locale = Locale.forLanguageTag(outputLanguage)
+                val result = textToSpeech?.setLanguage(locale) ?: TextToSpeech.ERROR
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED || result == TextToSpeech.ERROR) return false
+                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("voice_language", outputLanguage).apply()
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
         fun speak(text: String, language: String): Boolean {
             if (text.isBlank()) return false
             runOnUiThread {
