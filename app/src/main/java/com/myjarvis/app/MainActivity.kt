@@ -264,6 +264,22 @@ class MainActivity : Activity() {
             JarvisAccessibilityService.instance?.scroll(direction) ?: false
 
         @JavascriptInterface
+        fun getSecureSecret(name: String): String = SecureSecrets.get(this@MainActivity, name) ?: ""
+
+        @JavascriptInterface
+        fun setSecureSecret(name: String, value: String): Boolean = SecureSecrets.set(this@MainActivity, name, value)
+
+        @JavascriptInterface
+        fun deleteSecureSecret(name: String): Boolean = SecureSecrets.delete(this@MainActivity, name)
+
+        @JavascriptInterface
+        fun isAccessibilityEnabled(): Boolean {
+            val expected = "${packageName}/${JarvisAccessibilityService::class.java.name}"
+            val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+            return enabled.split(':').any { it.equals(expected, true) }
+        }
+
+        @JavascriptInterface
         fun askGemini(apiKey: String, prompt: String, callbackId: String) {
             thread {
                 val result = try {
