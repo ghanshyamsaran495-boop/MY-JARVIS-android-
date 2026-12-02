@@ -58,13 +58,13 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signature-verification.txt
           mkdir -p release-output
-          cp "$APK" release-output/MY-JARVIS-1.1.9-release.apk
+          cp "$APK" release-output/MY-JARVIS-1.2.0-release.apk
           cp signature-verification.txt release-output/
 
       - name: Upload verified release APK
         uses: actions/upload-artifact@v4
         with:
-          name: MY-JARVIS-1.1.9-RELEASE-APK
+          name: MY-JARVIS-1.2.0-RELEASE-APK
           path: release-output/*
           if-no-files-found: error
           retention-days: 30
@@ -73,13 +73,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: MY JARVIS 1.1.9 — Signed Release APK
+          name: MY JARVIS 1.2.0 — Signed Release APK
           body: |
             MY JARVIS signed release build without Accessibility Service; screen-lock wake listening, expanded offline commands, and encrypted API key storage.
             Package: com.jarvisai.assistant
-            Version: 1.1.9 (versionCode 19)
+            Version: 1.2.0 (versionCode 21)
                         APK signature verification is included in the workflow artifact.
             Play Protect makes its own independent security decision; signing does not guarantee approval.
-          files: release-output/MY-JARVIS-1.1.9-release.apk
+          files: release-output/MY-JARVIS-1.2.0-release.apk
           make_latest: true
           overwrite_files: true
