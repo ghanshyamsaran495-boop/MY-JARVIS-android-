@@ -74,7 +74,7 @@ class MainActivity : Activity() {
                         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {}
                             override fun onDone(utteranceId: String?) {
-                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { wakeAcknowledgementFinished() }
+                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { webView.evaluateJavascript("AndroidJarvis.wakeAcknowledgementFinished()", null) }
                             }
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
                         val queued = pendingPhoneSpeech
                         pendingPhoneSpeech = null
                         if (queued != null) speakWithPhoneTts(queued.first, queued.second)
-                        if (pendingWakeAcknowledgement) speakWakeAcknowledgementNow()
+                        if (pendingWakeAcknowledgement) webView.evaluateJavascript("AndroidJarvis.speakWakeAcknowledgement()", null)
                     }
                 }
                 if (::webView.isInitialized) webView.evaluateJavascript("window.onPhoneTtsReady && window.onPhoneTtsReady($ttsReady)", null)
