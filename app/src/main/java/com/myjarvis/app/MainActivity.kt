@@ -56,6 +56,7 @@ class MainActivity : Activity() {
                 "WAKE" -> webView.evaluateJavascript("window.onWakeWordDetected && window.onWakeWordDetected()", null)
                 "COMMAND" -> webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote(spoken) + ")", null)
                 "ERROR" -> webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(spoken) + ")", null)
+                "LISTENING" -> webView.evaluateJavascript("window.onWakeWordStatus(true)", null)
                 "STOPPED" -> webView.evaluateJavascript("window.onWakeWordStatus(false)", null)
             }
         }
