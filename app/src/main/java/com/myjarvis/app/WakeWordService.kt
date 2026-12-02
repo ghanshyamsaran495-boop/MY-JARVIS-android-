@@ -34,7 +34,7 @@ class WakeWordService : Service() {
         if (intent?.action == ACTION_STOP) {
             handler.removeCallbacksAndMessages(null)
             stopSelf()
-            return START_NOT_STICKY
+            return START_STICKY
         }
 
         if (intent?.action == ACTION_ACK_COMPLETE) {
@@ -87,14 +87,14 @@ class WakeWordService : Service() {
             recognizer = null
             try { old?.destroy() } catch (_: Exception) {}
 
-            val current = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(this)
-            }
+            // Use Android's default speech service for wake phrases. On-device recognizers
+            // can report repeated NO_MATCH / model errors on some devices and cause restart loops.
+            val current = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer = current
             current.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onReadyForSpeech(params: Bundle?) {
+                    emit("LISTENING", "")
+                }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
