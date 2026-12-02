@@ -148,7 +148,7 @@ class WakeWordService : Service() {
                 normalized.contains("hey jaws") ||
                 normalized.contains("जार्विस") ||
                 normalized.contains("जर्विस") ||
-                normalized.contains("जार्विस")
+                normalized.contains("जारविस")
             )
         ) {
             awaitingAcknowledgement = true
