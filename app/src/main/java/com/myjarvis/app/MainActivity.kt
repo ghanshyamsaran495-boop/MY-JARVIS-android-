@@ -314,14 +314,18 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionCode)
-                } else { startWakeWordService(); webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
+                } else if (startWakeWordService()) { webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
             }
         }
 
         @JavascriptInterface
         fun wakeAcknowledgementFinished() {
-            val intent = Intent(this@MainActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_ACK_COMPLETE)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            try {
+                val intent = Intent(this@MainActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_ACK_COMPLETE)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            } catch (e: Exception) {
+                runOnUiThread { webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(e.message ?: "कमांड सुनना शुरू नहीं हो पाया") + ")", null) }
+            }
         }
 
         @JavascriptInterface
@@ -472,15 +476,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startWakeWordService() {
-        val intent = Intent(this, WakeWordService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    private fun startWakeWordService(): Boolean {
+        return try {
+            val intent = Intent(this, WakeWordService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            true
+        } catch (e: Exception) {
+            webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(e.message ?: "माइक्रोफोन सेवा शुरू नहीं हुई") + ")", null)
+            false
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == wakePermissionCode) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) { startWakeWordService(); webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) { if (startWakeWordService()) webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
             else webView.evaluateJavascript("window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली')", null)
         }
     }
