@@ -143,7 +143,7 @@ if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{
 };
 loadPhoneVoices();setTimeout(loadPhoneVoices,1000);
 
-if($("previewElevenVoice"))$("previewElevenVoice").onclick=()=>say("नमस्ते! मैं MY JARVIS हूँ।");
+if($("previewElevenVoice"))$("previewElevenVoice").onclick=()=>{const sample="नमस्ते! मैं MY JARVIS हूँ। यह ElevenLabs आवाज़ का परीक्षण है।";if(!elevenKey||!$("elevenVoice")?.value){addBubble("पहले ElevenLabs API Key सेव करें और Voices लोड करके एक आवाज़ चुनें।");return}if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();speakEleven(sample).then(ok=>{if(!ok){addBubble("ElevenLabs टेस्ट असफल हुआ। फोन की आवाज़ से परीक्षण कर रहा हूँ।");phoneSpeak(sample)}else addBubble("ElevenLabs आवाज़ का परीक्षण सफल रहा।")});};
 
 
 
