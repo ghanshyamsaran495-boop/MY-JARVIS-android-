@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">JARVIS AI</string>
+    <string name="app_name">MY JARVIS</string>
+    <string name="accessibility_service_label">MY JARVIS Device Controls</string>
+    <string name="accessibility_service_description">जब आप अनुमति दें, MY JARVIS को Back, Home, Recent Apps, notifications, स्क्रीन पर दिखने वाले टेक्स्ट पर क्लिक और स्क्रॉल करने देता है।</string>
 </resources>
