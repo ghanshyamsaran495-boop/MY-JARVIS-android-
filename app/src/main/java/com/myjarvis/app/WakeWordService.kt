@@ -63,7 +63,12 @@ class WakeWordService : Service() {
             Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = Notification.Builder(this, CHANNEL)
+        val notificationBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL)
+        } else {
+            Notification.Builder(this)
+        }
+        val notification = notificationBuilder
             .setContentTitle("MY JARVIS सक्रिय")
             .setContentText("Hey Jarvis सुन रहा है। बंद करने के लिए Stop दबाएँ")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
