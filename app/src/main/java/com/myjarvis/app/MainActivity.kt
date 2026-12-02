@@ -19,6 +19,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -35,6 +36,7 @@ class MainActivity : Activity() {
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var ttsReady = false
     private var pendingPhoneSpeech: Pair<String, String>? = null
+    @Volatile private var pendingWakeAcknowledgement = false
     private var elevenPlayer: MediaPlayer? = null
     private val elevenPlaybackGeneration = java.util.concurrent.atomic.AtomicInteger(0)
     private val voiceRequestCode = 7412
@@ -69,9 +71,20 @@ class MainActivity : Activity() {
                         val savedName = prefs.getString("voice_name", null)
                         val savedVoice = engine.voices?.firstOrNull { it.name == savedName && it.locale.language == language.language }
                         if (savedVoice != null) engine.voice = savedVoice
+                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) {
+                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { wakeAcknowledgementFinished() }
+                            }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { wakeAcknowledgementFinished() }
+                            }
+                        })
                         val queued = pendingPhoneSpeech
                         pendingPhoneSpeech = null
                         if (queued != null) speakWithPhoneTts(queued.first, queued.second)
+                        if (pendingWakeAcknowledgement) speakWakeAcknowledgementNow()
                     }
                 }
                 if (::webView.isInitialized) webView.evaluateJavascript("window.onPhoneTtsReady && window.onPhoneTtsReady($ttsReady)", null)
@@ -339,6 +352,34 @@ class MainActivity : Activity() {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionCode)
                 } else if (startWakeWordService()) { webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun speakWakeAcknowledgement() {
+            pendingWakeAcknowledgement = true
+            runOnUiThread {
+                if (ttsReady) speakWakeAcknowledgementNow()
+                else webView.evaluateJavascript("window.onWakeWordError('फोन की आवाज़ अभी तैयार नहीं है')", null)
+            }
+        }
+
+        private fun speakWakeAcknowledgementNow() {
+            pendingWakeAcknowledgement = false
+            val engine = textToSpeech
+            if (engine == null || !ttsReady) {
+                wakeAcknowledgementFinished()
+                return
+            }
+            try {
+                val languageResult = engine.setLanguage(Locale.forLanguageTag("en-IN"))
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.setLanguage(Locale.forLanguageTag("hi-IN"))
+                }
+                val result = engine.speak("Yes?", TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_yes")
+                if (result == TextToSpeech.ERROR) wakeAcknowledgementFinished()
+            } catch (_: Exception) {
+                wakeAcknowledgementFinished()
             }
         }
 
