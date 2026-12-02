@@ -12,7 +12,7 @@ function browserSpeak(text){if(!("speechSynthesis"in window))return false;try{sp
 let lastPhoneSpeakText="";
 window.onPhoneSpeakError=message=>{if(message)addBubble(message);browserSpeak(lastPhoneSpeakText)};
 window.onPhoneTtsReady=ready=>{if(ready)loadPhoneVoices();else addBubble("फोन की Text-to-Speech सेवा शुरू नहीं हुई। Google Speech Services अपडेट/चालू करें।")};
-function say(text){if(!$("speakReply")?.checked)return;if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();if(elevenKey&&$("elevenVoice")?.value){speakEleven(text).then(ok=>{if(!ok)phoneSpeak(text)});return}phoneSpeak(text)}
+function say(text){if(!$("speakReply")?.checked)return;if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();if(window.AndroidJarvis?.stopElevenLabs)AndroidJarvis.stopElevenLabs();if(elevenKey&&$("elevenVoice")?.value){speakEleven(text).then(ok=>{if(!ok)phoneSpeak(text)});return}phoneSpeak(text)}
 function phoneSpeak(text){lastPhoneSpeakText=text;if(window.AndroidJarvis?.stopElevenLabs)AndroidJarvis.stopElevenLabs();if(window.AndroidJarvis?.speak){try{if(AndroidJarvis.speak(text,$("voiceLang")?.value||"hi-IN"))return}catch(e){addBubble("फोन की आवाज़: "+e.message)}}browserSpeak(text)}
 function loadPhoneVoices(){
  const select=$("defaultVoice");if(!select)return;
@@ -90,7 +90,7 @@ async function send(text){text=(text||promptBox.value).trim();if(!text)return;pr
 $("send").addEventListener("click",()=>send());promptBox.addEventListener("keydown",e=>{if(e.key==="Enter")send()});document.querySelectorAll("[data-cmd]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.cmd)));
 $("saveKey").onclick=()=>{apiKey=$("apiKey").value.trim();const ok=apiKey?!!window.AndroidJarvis?.setSecureSecret?.("gemini",apiKey):!!window.AndroidJarvis?.deleteSecureSecret?.("gemini");if(!ok&&apiKey){addBubble("सुरक्षित storage में key सेव नहीं हुई। Android ऐप अपडेट करें।");return}localStorage.removeItem("jarvis_gemini_key");addBubble(apiKey?"Gemini key सुरक्षित encrypted storage में सेव हो गई।":"API key हटा दी गई।")};
 $("clearKey").onclick=()=>{apiKey="";$("apiKey").value="";window.AndroidJarvis?.deleteSecureSecret?.("gemini");localStorage.removeItem("jarvis_gemini_key");addBubble("सेव की गई API key हटा दी गई।")};
-window.onNativeVoiceResult=(spoken)=>{if(spoken.startsWith("ERROR: "))addBubble(spoken.slice(7));else if(spoken){promptBox.value=spoken;send(spoken)}setStatus("मैं तैयार हूँ।")};
+window.onNativeVoiceResult=(spoken)=>{if(spoken.startsWith("ERROR: "))addBubble(spoken.slice(7));else if(spoken){promptBox.value=spoken;send(spoken)}else addBubble("आवाज़ समझ नहीं आई। कृपया दोबारा साफ़ बोलें।");setStatus("मैं तैयार हूँ।")};
 $("mic").onclick=()=>{if(window.AndroidJarvis?.startVoiceRecognition){setStatus("सुन रहा हूँ…");AndroidJarvis.startVoiceRecognition($("voiceLang").value);return}const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addBubble("इस ब्राउज़र में voice recognition उपलब्ध नहीं है।");return}const r=new SR();r.lang=$("voiceLang").value;r.interimResults=false;r.maxAlternatives=1;setStatus("सुन रहा हूँ…");r.onresult=e=>{promptBox.value=e.results[0][0].transcript;send(promptBox.value)};r.onerror=e=>{addBubble("माइक समस्या: "+e.error);setStatus("मैं तैयार हूँ।")};r.onend=()=>setStatus("मैं तैयार हूँ।");r.start()};
 window.addEventListener("online",()=>setStatus("इंटरनेट उपलब्ध",true));window.addEventListener("offline",()=>setStatus("ऑफलाइन"));setStatus(navigator.onLine?"मैं तैयार हूँ।":"ऑफलाइन");
 
