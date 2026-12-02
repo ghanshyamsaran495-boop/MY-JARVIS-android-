@@ -7,7 +7,7 @@ let elevenKey=loadSecret("elevenlabs","jarvis_eleven_key");let elevenAudio=null;
 if($("elevenKey"))$("elevenKey").value=elevenKey;
 let elevenRequestCounter=0;const elevenSpeakPending=new Map();
 window.onElevenSpeakResult=(id,ok,message)=>{const pending=elevenSpeakPending.get(id);if(!pending)return;clearTimeout(pending.timer);elevenSpeakPending.delete(id);if(!ok&&message)addBubble("ElevenLabs आवाज़ नहीं चली: "+message);pending.resolve(!!ok)};
-function speakEleven(text){const voice=$("elevenVoice")?.value;if(!elevenKey||!voice||!window.AndroidJarvis?.speakElevenLabs)return Promise.resolve(false);const id="eleven-"+(++elevenRequestCounter);return new Promise(resolve=>{const timer=setTimeout(()=>{elevenSpeakPending.delete(id);addBubble("Online voice का जवाब देर से आया; फोन की आवाज़ इस्तेमाल कर रहा हूँ।");resolve(false)},18000);elevenSpeakPending.set(id,{resolve,timer});try{AndroidJarvis.speakElevenLabs(elevenKey,voice,text,id)}catch(e){clearTimeout(timer);elevenSpeakPending.delete(id);addBubble("ElevenLabs आवाज़ नहीं चली: "+e.message);resolve(false)}})}
+function speakEleven(text){const voice=$("elevenVoice")?.value;if(!elevenKey||!voice||!window.AndroidJarvis?.speakElevenLabs)return Promise.resolve(false);const id="eleven-"+(++elevenRequestCounter);return new Promise(resolve=>{const timer=setTimeout(()=>{elevenSpeakPending.delete(id);addBubble("Online voice का जवाब देर से आया; फोन की आवाज़ इस्तेमाल कर रहा हूँ।");resolve(false)},45000);elevenSpeakPending.set(id,{resolve,timer});try{AndroidJarvis.speakElevenLabs(elevenKey,voice,text,id)}catch(e){clearTimeout(timer);elevenSpeakPending.delete(id);addBubble("ElevenLabs आवाज़ नहीं चली: "+e.message);resolve(false)}})}
 function browserSpeak(text){if(!("speechSynthesis"in window))return false;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang")?.value||"hi-IN";speechSynthesis.speak(u);return true}catch(_){return false}}
 let lastPhoneSpeakText="";
 window.onPhoneSpeakError=message=>{if(message)addBubble(message);browserSpeak(lastPhoneSpeakText)};
@@ -154,7 +154,7 @@ function storeBrandImage(file,key){
    const scale=Math.min(1,max/Math.max(image.width,image.height));
    canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
    const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0,canvas.width,canvas.height);
-   try{localStorage.setItem(key,canvas.toDataURL("image/jpeg",0.82));applyBranding();addBubble("Image इस फोन में सेव हो गई।")}
+   try{localStorage.setItem(key,canvas.toDataURL("image/webp",0.82));applyBranding();addBubble("Image इस फोन में सेव हो गई।")}
    catch(e){addBubble("Image सेव नहीं हुई। छोटी image चुनें या पुरानी image हटाएँ।")}
   };
   image.src=reader.result;
