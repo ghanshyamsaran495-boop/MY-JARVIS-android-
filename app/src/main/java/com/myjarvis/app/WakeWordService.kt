@@ -82,7 +82,7 @@ class WakeWordService : Service() {
     private fun process(bundle: Bundle?) {
         val phrase = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
         val normalized = phrase.lowercase().replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
-        if (!commandMode && (normalized.contains("hey jarvis") || normalized.contains("hey jaws"))) {
+        if (!commandMode && (normalized.contains("jarvis") || normalized.contains("hey jaws") || phrase.lowercase().contains("जार्विस") || phrase.lowercase().contains("जर्विस"))) {
             awaitingAcknowledgement = true
             commandMode = false
             emit("WAKE", "")
@@ -94,7 +94,6 @@ class WakeWordService : Service() {
             handler.removeCallbacks(restart)
             recognizer?.cancel()
             handler.removeCallbacks(restart)
-            handler.postDelayed(restart, 800)
         }
     }
 
