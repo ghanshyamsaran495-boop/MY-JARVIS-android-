@@ -132,3 +132,16 @@ if($("addHomeShortcut"))$("addHomeShortcut").onclick=()=>{
  if(window.AndroidJarvis?.addHomeScreenShortcut)window.AndroidJarvis.addHomeScreenShortcut(customIcon);
  else addBubble("Home Screen shortcut बनाने के लिए Android app इस्तेमाल करें।");
 };
+
+const launcherIconSelect=$("launcherIcon");
+if(launcherIconSelect){
+ const savedLauncherIcon=localStorage.getItem("my_jarvis_launcher_icon")||"default";
+ launcherIconSelect.value=savedLauncherIcon;
+ $("applyLauncherIcon").onclick=()=>{
+  const choice=launcherIconSelect.value;
+  if(!window.AndroidJarvis?.setLauncherIcon){$("launcherIconStatus").textContent="यह सुविधा Android ऐप में उपलब्ध है।";return}
+  const ok=AndroidJarvis.setLauncherIcon(choice);
+  if(ok){localStorage.setItem("my_jarvis_launcher_icon",choice);$("launcherIconStatus").textContent="Icon बदलने का आदेश सफल हुआ। Home Screen refresh होने में थोड़ा समय लग सकता है।";addBubble("Home Screen का MY JARVIS icon बदल दिया गया।")}
+  else $("launcherIconStatus").textContent="Icon नहीं बदल पाया। ऐप को दोबारा खोलकर कोशिश करें।";
+ };
+}
