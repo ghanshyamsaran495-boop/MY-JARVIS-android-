@@ -29,11 +29,11 @@ function loadPhoneVoices(){
 
 
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
-window.onWakeWordDetected=()=>{const resume=()=>{try{AndroidJarvis?.wakeAcknowledgementFinished?.()}catch(_){}};if(!("speechSynthesis"in window)){resume();return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";u.onend=resume;u.onerror=resume;speechSynthesis.speak(u)};
+window.onWakeWordDetected=()=>{try{AndroidJarvis?.speak?.("Yes.","en-IN");}catch(_){}try{AndroidJarvis?.wakeAcknowledgementFinished?.();}catch(_){}};
 let wakeActive=false;
-function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन बंद होते ही सुनना बंद हो जाएगा।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
+function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन लॉक पर चलना फोन की अनुमति और battery settings पर निर्भर है।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
 window.onWakeWordStatus=active=>setWakeState(active);
-window.onWakeWordError=message=>{ $("wakeStatus").textContent="Wake word error: "+message; addBubble("Wake word: "+message); };
+window.onWakeWordError=message=>{setWakeState(false);$("wakeStatus").textContent="Wake word error: "+message;addBubble("Wake word: "+message);};
 function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();setWakeState(true);}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}
 if($("wakeToggle")) $("wakeToggle").onclick=()=>{if(wakeActive){window.AndroidJarvis?.stopHeyJarvis?.();setWakeState(false);}else startWake();};
 if($("wakeStart")) $("wakeStart").onclick=startWake;
