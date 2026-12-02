@@ -355,14 +355,23 @@ class MainActivity : Activity() {
                     connection.doOutput = true
                     connection.setRequestProperty("xi-api-key", apiKey)
                     connection.setRequestProperty("Content-Type", "application/json")
+                    connection.setRequestProperty("xi-api-key", apiKey.trim())
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     connection.setRequestProperty("Accept", "audio/mpeg")
-                    val body = JSONObject().put("text", text).put("model_id", "eleven_multilingual_v2")
+                    connection.setRequestProperty("Accept-Encoding", "identity")
+                    val body = JSONObject().put("text", text.trim()).put("model_id", "eleven_multilingual_v2")
                         .put("voice_settings", JSONObject().put("stability", 0.5).put("similarity_boost", 0.75)).toString()
                     connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
                     if (code !in 200..299) {
                         val error = (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() }
-                        throw Exception("HTTP $code: " + error.take(180))
+                        val detail = try {
+                            val json = JSONObject(error).optJSONObject("detail")
+                            json?.optString("message")?.takeIf { it.isNotBlank() }
+                                ?: json?.optString("code")?.takeIf { it.isNotBlank() }
+                                ?: error.take(220)
+                        } catch (_: Exception) { error.take(220) }
+                        throw Exception("ElevenLabs HTTP $code: $detail")
                     }
                     connection.inputStream.use { input -> audioFile.outputStream().use { output -> input.copyTo(output) } }
                     connection.disconnect()
@@ -372,8 +381,24 @@ class MainActivity : Activity() {
                             elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
                             val player = MediaPlayer()
                             elevenPlayer = player
+                            player.setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
                             player.setDataSource(audioFile.absolutePath)
-                            player.setOnPreparedListener { it.start(); webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",true,'')", null) }
+                            player.setOnPreparedListener {
+                                try {
+                                    it.start()
+                                    webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",true,'')", null)
+                                } catch (e: Exception) {
+                                    try { it.release() } catch (_: Exception) {}
+                                    if (elevenPlayer === it) elevenPlayer = null
+                                    audioFile.delete()
+                                    webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "Audio start failed") + ")", null)
+                                }
+                            }
                             player.setOnCompletionListener { it.release(); if (elevenPlayer === it) elevenPlayer = null; audioFile.delete() }
                             player.setOnErrorListener { p, _, _ ->
                                 p.release()
