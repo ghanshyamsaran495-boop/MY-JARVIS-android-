@@ -22,6 +22,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient.FileChooserParams
+import android.net.Uri
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,6 +36,8 @@ import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserRequestCode = 7416
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var ttsReady = false
     private var pendingPhoneSpeech: Pair<String, String>? = null
@@ -96,7 +101,7 @@ class MainActivity : Activity() {
         webView.settings.domStorageEnabled = true
         webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
         webView.settings.allowFileAccess = true
-        webView.settings.allowContentAccess = false
+        webView.settings.allowContentAccess = true
         webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.settings.setSupportMultipleWindows(false)
@@ -138,7 +143,33 @@ class MainActivity : Activity() {
                 handler.cancel()
             }
         }
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean {
+                this@MainActivity.fileChooserCallback?.onReceiveValue(null)
+                this@MainActivity.fileChooserCallback = filePathCallback
+                return try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivityForResult(intent, fileChooserRequestCode)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    this@MainActivity.fileChooserCallback = null
+                    filePathCallback.onReceiveValue(null)
+                    false
+                } catch (_: Exception) {
+                    this@MainActivity.fileChooserCallback = null
+                    filePathCallback.onReceiveValue(null)
+                    false
+                }
+            }
+        }
         webView.addJavascriptInterface(JarvisBridge(), "AndroidJarvis")
         setContentView(webView)
         val wakeFilter = IntentFilter(WakeWordService.EVENT)
@@ -595,6 +626,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         textToSpeech?.stop()
         elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
         elevenPlayer = null
@@ -606,7 +639,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == voiceRequestCode) {
+        if (requestCode == fileChooserRequestCode) {
+            val callback = fileChooserCallback
+            fileChooserCallback = null
+            val selected = if (resultCode == RESULT_OK) data?.data?.let { arrayOf(it) } else null
+            callback?.onReceiveValue(selected)
+        } else if (requestCode == voiceRequestCode) {
             val spoken = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
             val value = JSONObject.quote(spoken ?: "")
             webView.evaluateJavascript("window.onNativeVoiceResult($value)", null)
