@@ -118,11 +118,15 @@ class WakeWordService : Service() {
             })
 
             val commandLanguage = getSharedPreferences("jarvis_tts", MODE_PRIVATE)
-                .getString("voice_language", "hi-IN") ?: "hi-IN"
+                .getString("recognition_language", "auto") ?: "auto"
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (commandMode) commandLanguage else "en-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (commandMode) commandLanguage else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (commandMode) { if (commandLanguage == "auto") "hi-IN" else commandLanguage } else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (commandMode) { if (commandLanguage == "auto") "hi-IN" else commandLanguage } else "en-IN")
+                if (commandMode && commandLanguage == "auto" && Build.VERSION.SDK_INT >= 34) {
+                    putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
+                    putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
