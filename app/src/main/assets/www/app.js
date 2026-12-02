@@ -42,7 +42,7 @@ function loadPhoneVoices(){
 
 
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
-window.onWakeWordDetected=()=>{try{AndroidJarvis?.speak?.("Yes.","en-IN");}catch(_){}try{AndroidJarvis?.wakeAcknowledgementFinished?.();}catch(_){}};
+window.onWakeWordDetected=()=>{try{AndroidJarvis?.speakWakeAcknowledgement?.();}catch(_){try{AndroidJarvis?.wakeAcknowledgementFinished?.();}catch(__){}}};
 let wakeActive=false;
 function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन लॉक पर चलना फोन की अनुमति और battery settings पर निर्भर है।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
 window.onWakeWordStatus=active=>setWakeState(active);
