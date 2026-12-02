@@ -33,7 +33,8 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var textToSpeech: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var ttsReady = false
+    private var pendingPhoneSpeech: Pair<String, String>? = null
     private var elevenPlayer: MediaPlayer? = null
     private val voiceRequestCode = 7412
     private val wakePermissionCode = 7414
@@ -53,7 +54,26 @@ class MainActivity : Activity() {
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        textToSpeech = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+        textToSpeech = TextToSpeech(this) { status ->
+            runOnUiThread {
+                ttsReady = status == TextToSpeech.SUCCESS
+                if (ttsReady) {
+                    val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
+                    val language = Locale.forLanguageTag(prefs.getString("voice_language", "hi-IN") ?: "hi-IN")
+                    val engine = textToSpeech
+                    if (engine != null) {
+                        val languageResult = engine.setLanguage(language)
+                        val savedName = prefs.getString("voice_name", null)
+                        val savedVoice = engine.voices?.firstOrNull { it.name == savedName && it.locale.language == language.language }
+                        if (savedVoice != null) engine.voice = savedVoice
+                        val queued = pendingPhoneSpeech
+                        pendingPhoneSpeech = null
+                        if (queued != null) speakWithPhoneTts(queued.first, queued.second)
+                    }
+                }
+                if (::webView.isInitialized) webView.evaluateJavascript("window.onPhoneTtsReady && window.onPhoneTtsReady($ttsReady)", null)
+            }
+        }
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
@@ -211,15 +231,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun speak(text: String, language: String): Boolean {
-            if (!ttsReady) return false
+            if (text.isBlank()) return false
             runOnUiThread {
-                val locale = Locale.forLanguageTag(language)
-                textToSpeech?.language = locale
-                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("voice_language", language).apply()
-                val savedName = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).getString("voice_name", null)
-                val savedVoice = textToSpeech?.voices?.firstOrNull { it.name == savedName && it.locale.language == locale.language }
-                if (savedVoice != null) textToSpeech?.voice = savedVoice
-                textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+                if (!ttsReady) {
+                    pendingPhoneSpeech = text to language
+                    return@runOnUiThread
+                }
+                speakWithPhoneTts(text, language)
             }
             return true
         }
@@ -473,6 +491,29 @@ class MainActivity : Activity() {
                     webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: इस फोन में voice recognition सेवा उपलब्ध नहीं है।')", null)
                 }
             }
+        }
+    }
+
+    private fun speakWithPhoneTts(text: String, language: String) {
+        val engine = textToSpeech ?: return
+        try {
+            val locale = Locale.forLanguageTag(language)
+            val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
+            prefs.edit().putString("voice_language", language).apply()
+            val languageResult = engine.setLanguage(locale)
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।')", null)
+                return
+            }
+            val savedName = prefs.getString("voice_name", null)
+            val savedVoice = engine.voices?.firstOrNull { it.name == savedName && it.locale.language == locale.language }
+            if (savedVoice != null) engine.voice = savedVoice
+            val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            if (result == TextToSpeech.ERROR) {
+                webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('फोन की आवाज़ शुरू नहीं हो सकी।')", null)
+            }
+        } catch (e: Exception) {
+            webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError(" + JSONObject.quote(e.message ?: "फोन की आवाज़ में समस्या") + ")", null)
         }
     }
 
