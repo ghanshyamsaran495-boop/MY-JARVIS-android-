@@ -152,12 +152,21 @@ class MainActivity : Activity() {
                 this@MainActivity.fileChooserCallback?.onReceiveValue(null)
                 this@MainActivity.fileChooserCallback = filePathCallback
                 return try {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    // Use the WebView-provided chooser intent for Android Photos/Gallery.
+                    val intent = try {
+                        fileChooserParams.createIntent().apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    } catch (_: Exception) {
+                        Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
                     }
-                    startActivityForResult(intent, fileChooserRequestCode)
+                    startActivityForResult(Intent.createChooser(intent, "Gallery से image चुनें"), fileChooserRequestCode)
                     true
                 } catch (_: ActivityNotFoundException) {
                     this@MainActivity.fileChooserCallback = null
@@ -642,7 +651,10 @@ class MainActivity : Activity() {
         if (requestCode == fileChooserRequestCode) {
             val callback = fileChooserCallback
             fileChooserCallback = null
-            val selected = if (resultCode == RESULT_OK) data?.data?.let { arrayOf(it) } else null
+            val selected = if (resultCode == RESULT_OK) {
+                try { WebChromeClient.FileChooserParams.parseResult(resultCode, data) }
+                catch (_: Exception) { data?.data?.let { arrayOf(it) } }
+            } else null
             callback?.onReceiveValue(selected)
         } else if (requestCode == voiceRequestCode) {
             val spoken = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
