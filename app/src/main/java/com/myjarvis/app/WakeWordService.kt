@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +24,21 @@ class WakeWordService : Service() {
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
+
+    // Stop listening immediately when the display turns off.
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                handler.removeCallbacksAndMessages(null)
+                commandMode = false
+                awaitingAcknowledgement = false
+                destroyRecognizer()
+                emit("STOPPED", "")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
+                stopSelf()
+            }
+        }
+    }
 
     private val acknowledgementTimeout = Runnable {
         if (awaitingAcknowledgement) {
@@ -42,6 +60,9 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenOffReceiver, screenFilter)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL, "MY JARVIS microphone", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -216,6 +237,7 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
         destroyRecognizer()
         commandMode = false
