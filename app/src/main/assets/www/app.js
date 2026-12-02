@@ -110,7 +110,14 @@ function renderMemories(){const box=$("memoryList");if(!box)return;box.replaceCh
 if($("saveMemory"))$("saveMemory").onclick=()=>{const value=$("memoryInput").value.trim();if(!value)return;const items=getMemories();items.push(value);localStorage.setItem(MEMORY_KEY,JSON.stringify(items));$("memoryInput").value="";renderMemories();addBubble("यह बात इस फोन की JARVIS Memory में सेव हो गई।")};
 if($("clearMemory"))$("clearMemory").onclick=()=>{if(confirm("क्या सारी Memory हटानी है?")){localStorage.removeItem(MEMORY_KEY);renderMemories();addBubble("सारी Memory हटा दी गई।")}};
 renderMemories();
-document.querySelectorAll("[data-fb]").forEach(button=>button.addEventListener("click",()=>send(button.dataset.fb)));
+function showFacebookEligibilityGuide(){
+ const guide="Facebook Page Monetization Guide (आधिकारिक steps)\n\n1) Facebook में अपनी सही Page चुनें।\n2) Meta Business Suite खोलें: https://business.facebook.com/\n3) बाएँ तरफ Monetization खोलें। अगर नहीं दिखे तो All tools में Monetization देखें।\n4) Status में View Page eligibility खोलें।\n5) जो monetization tools Ready to set up दिखें, उन्हें खोलकर criteria और setup पूरा करें। जो Not yet eligible दिखे, उस पर tap करके कमी पढ़ें।\n6) Policy issues/Issues tab में violations देखें। गलती हो तो वहीं उपलब्ध appeal/review विकल्प इस्तेमाल करें।\n7) Original content डालें—खुद के बनाए Reels/videos, अपनी voice या meaningful commentary; copied/re-uploaded clips से बचें।\n8) Monetization tool उपलब्ध होने पर Terms स्वीकारें और payout details सही कानूनी जानकारी से पूरा करें।\n\nध्यान दें: eligibility और approval Meta तय करता है। Followers या views का कोई एक नंबर सभी monetization tools पर लागू नहीं होता।";
+ addBubble(guide);
+}
+document.querySelectorAll("[data-fb]").forEach(button=>button.addEventListener("click",()=>{
+ if(/eligibility|monetization eligibility|policy status/i.test(button.dataset.fb)){showFacebookEligibilityGuide();return}
+ send(button.dataset.fb)
+}));
 if($("metaSuite"))$("metaSuite").onclick=()=>openUrl("https://business.facebook.com/");
 
 if($("saveElevenKey"))$("saveElevenKey").onclick=()=>{elevenKey=$("elevenKey").value.trim();const ok=elevenKey?!!window.AndroidJarvis?.setSecureSecret?.("elevenlabs",elevenKey):!!window.AndroidJarvis?.deleteSecureSecret?.("elevenlabs");if(!ok&&elevenKey){addBubble("सुरक्षित storage में key सेव नहीं हुई। Android ऐप अपडेट करें।");return}localStorage.removeItem("jarvis_eleven_key");addBubble(elevenKey?"ElevenLabs key encrypted storage में सुरक्षित सेव हो गई।":"ElevenLabs key हटा दी गई।")};
