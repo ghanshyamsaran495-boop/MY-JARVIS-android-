@@ -6,10 +6,14 @@ function addBubble(text,who="bot"){const d=document.createElement("div");d.class
 let elevenKey=loadSecret("elevenlabs","jarvis_eleven_key");let elevenAudio=null;
 if($("elevenKey"))$("elevenKey").value=elevenKey;
 let elevenRequestCounter=0;const elevenSpeakPending=new Map();
-window.onElevenSpeakResult=(id,ok,message)=>{const done=elevenSpeakPending.get(id);if(!done)return;elevenSpeakPending.delete(id);if(!ok&&message)addBubble("ElevenLabs आवाज़ नहीं चली: "+message);done(!!ok)};
-function speakEleven(text){const voice=$("elevenVoice")?.value;if(!elevenKey||!voice)return Promise.resolve(false);if(window.AndroidJarvis?.speakElevenLabs){const id="eleven-"+(++elevenRequestCounter);return new Promise(resolve=>{elevenSpeakPending.set(id,resolve);try{AndroidJarvis.speakElevenLabs(elevenKey,voice,text,id)}catch(e){elevenSpeakPending.delete(id);addBubble("ElevenLabs आवाज़ नहीं चली: "+e.message);resolve(false)}})}return Promise.resolve(false)}
-function say(text){if(!$("speakReply").checked)return;if(elevenKey&&$("elevenVoice")?.value){speakEleven(text).then(ok=>{if(!ok)phoneSpeak(text)});return}phoneSpeak(text)}
-function phoneSpeak(text){if(window.AndroidJarvis?.speak){const started=AndroidJarvis.speak(text,$("voiceLang").value);if(started)return}if("speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}}
+window.onElevenSpeakResult=(id,ok,message)=>{const pending=elevenSpeakPending.get(id);if(!pending)return;clearTimeout(pending.timer);elevenSpeakPending.delete(id);if(!ok&&message)addBubble("ElevenLabs आवाज़ नहीं चली: "+message);pending.resolve(!!ok)};
+function speakEleven(text){const voice=$("elevenVoice")?.value;if(!elevenKey||!voice||!window.AndroidJarvis?.speakElevenLabs)return Promise.resolve(false);const id="eleven-"+(++elevenRequestCounter);return new Promise(resolve=>{const timer=setTimeout(()=>{elevenSpeakPending.delete(id);addBubble("Online voice का जवाब देर से आया; फोन की आवाज़ इस्तेमाल कर रहा हूँ।");resolve(false)},18000);elevenSpeakPending.set(id,{resolve,timer});try{AndroidJarvis.speakElevenLabs(elevenKey,voice,text,id)}catch(e){clearTimeout(timer);elevenSpeakPending.delete(id);addBubble("ElevenLabs आवाज़ नहीं चली: "+e.message);resolve(false)}})}
+function browserSpeak(text){if(!("speechSynthesis"in window))return false;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang")?.value||"hi-IN";speechSynthesis.speak(u);return true}catch(_){return false}}
+let lastPhoneSpeakText="";
+window.onPhoneSpeakError=message=>{if(message)addBubble(message);browserSpeak(lastPhoneSpeakText)};
+window.onPhoneTtsReady=ready=>{if(ready)loadPhoneVoices();else addBubble("फोन की Text-to-Speech सेवा शुरू नहीं हुई। Google Speech Services अपडेट/चालू करें।")};
+function say(text){if(!$("speakReply")?.checked)return;if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();if(elevenKey&&$("elevenVoice")?.value){speakEleven(text).then(ok=>{if(!ok)phoneSpeak(text)});return}phoneSpeak(text)}
+function phoneSpeak(text){lastPhoneSpeakText=text;if(window.AndroidJarvis?.stopElevenLabs)AndroidJarvis.stopElevenLabs();if(window.AndroidJarvis?.speak){try{if(AndroidJarvis.speak(text,$("voiceLang")?.value||"hi-IN"))return}catch(e){addBubble("फोन की आवाज़: "+e.message)}}browserSpeak(text)}
 function loadPhoneVoices(){
  const select=$("defaultVoice");if(!select)return;
  const language=$("voiceLang")?.value||"hi-IN";
@@ -110,7 +114,7 @@ if($("defaultVoice"))$("defaultVoice").onchange=()=>{
  const name=$("defaultVoice").value;localStorage.setItem("jarvis_phone_voice",name);
  if(window.AndroidJarvis?.setDefaultVoice){const ok=AndroidJarvis.setDefaultVoice(name);if(!ok)addBubble("यह फोन की आवाज़ चुनी नहीं जा सकी।")}
 };
-if($("voiceLang"))$("voiceLang").addEventListener("change",loadPhoneVoices);
+if($("voiceLang"))$("voiceLang").addEventListener("change",()=>{if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();loadPhoneVoices();});
 if($("previewPhoneVoice"))$("previewPhoneVoice").onclick=()=>phoneSpeak("नमस्ते! मैं MY JARVIS हूँ। यह आपके फोन की Default Voice है।");
 if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{
  if($("elevenVoice"))$("elevenVoice").value="";
