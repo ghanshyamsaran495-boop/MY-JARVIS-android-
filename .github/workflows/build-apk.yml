@@ -73,7 +73,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: JARVIS AI 1.1.4 — Signed Release APK
+          name: MY JARVIS 1.1.4 — Signed Release APK
           body: |
             JARVIS AI signed release build.
             Package: com.jarvisai.assistant
