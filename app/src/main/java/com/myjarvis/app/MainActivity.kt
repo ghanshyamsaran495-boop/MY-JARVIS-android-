@@ -470,13 +470,14 @@ class MainActivity : Activity() {
         fun askGemini(apiKey: String, prompt: String, callbackId: String) {
             thread {
                 val result = try {
-                    val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8"))
+                    val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
                     val connection = endpoint.openConnection() as HttpURLConnection
                     connection.requestMethod = "POST"
                     connection.connectTimeout = 8000
                     connection.readTimeout = 15000
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    connection.setRequestProperty("x-goog-api-key", apiKey)
                     val body = JSONObject().apply {
                         put("systemInstruction", JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", "तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"))))
                         put("contents", org.json.JSONArray().put(JSONObject().put("role", "user").put("parts", org.json.JSONArray().put(JSONObject().put("text", prompt)))))
