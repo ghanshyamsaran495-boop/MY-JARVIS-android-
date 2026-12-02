@@ -359,23 +359,6 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun openAccessibilitySettings() {
-            runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        }
-
-        @JavascriptInterface
-        fun accessibilityAction(action: String): Boolean =
-            JarvisAccessibilityService.instance?.performGlobal(action) ?: false
-
-        @JavascriptInterface
-        fun clickVisibleText(target: String): Boolean =
-            JarvisAccessibilityService.instance?.clickText(target) ?: false
-
-        @JavascriptInterface
-        fun scrollScreen(direction: String): Boolean =
-            JarvisAccessibilityService.instance?.scroll(direction) ?: false
-
-        @JavascriptInterface
         fun getSecureSecret(name: String): String = SecureSecrets.get(this@MainActivity, name) ?: ""
 
         @JavascriptInterface
@@ -383,13 +366,6 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun deleteSecureSecret(name: String): Boolean = SecureSecrets.delete(this@MainActivity, name)
-
-        @JavascriptInterface
-        fun isAccessibilityEnabled(): Boolean {
-            val expected = "${packageName}/${JarvisAccessibilityService::class.java.name}"
-            val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-            return enabled.split(':').any { it.equals(expected, true) }
-        }
 
         @JavascriptInterface
         fun askGemini(apiKey: String, prompt: String, callbackId: String) {
