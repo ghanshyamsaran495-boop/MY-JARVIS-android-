@@ -144,7 +144,7 @@ class MainActivity : Activity() {
         fun askGemini(apiKey: String, prompt: String, callbackId: String) {
             thread {
                 val result = try {
-                    val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8"))
+                    val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8"))
                     val connection = endpoint.openConnection() as HttpURLConnection
                     connection.requestMethod = "POST"
                     connection.connectTimeout = 20000
