@@ -124,3 +124,11 @@ if($("iconPicker"))$("iconPicker").onchange=e=>{storeBrandImage(e.target.files?.
 if($("clearLogo"))$("clearLogo").onclick=()=>{localStorage.removeItem(BRAND_KEYS.logo);localStorage.setItem("my_jarvis_logo_enabled","false");applyBranding();addBubble("Custom logo हट गया।")};
 if($("clearIcon"))$("clearIcon").onclick=()=>{localStorage.removeItem(BRAND_KEYS.icon);localStorage.setItem("my_jarvis_icon_enabled","false");applyBranding();addBubble("Custom icon हट गया।")};
 applyBranding();
+
+window.onHomeShortcutResult=(ok,message)=>{if($("homeShortcutStatus"))$("homeShortcutStatus").textContent=message;addBubble(message)};
+if($("addHomeShortcut"))$("addHomeShortcut").onclick=()=>{
+ const customIcon=localStorage.getItem(BRAND_KEYS.icon);
+ if(!customIcon){addBubble("पहले Custom Icon चुनकर सेव करें।");return}
+ if(window.AndroidJarvis?.addHomeScreenShortcut)window.AndroidJarvis.addHomeScreenShortcut(customIcon);
+ else addBubble("Home Screen shortcut बनाने के लिए Android app इस्तेमाल करें।");
+};
