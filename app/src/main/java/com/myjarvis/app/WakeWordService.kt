@@ -26,7 +26,8 @@ class WakeWordService : Service() {
         if (awaitingAcknowledgement) {
             awaitingAcknowledgement = false
             commandMode = false
-            emit("ERROR", "आवाज़ का जवाब नहीं मिला, फिर से Hey Jarvis बोलें")
+            // Keep the UI in the active state: the service automatically resumes wake-word listening.
+            emit("LISTENING", "")
             scheduleRestart(300)
         }
     }
