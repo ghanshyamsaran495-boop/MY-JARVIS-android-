@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -25,6 +26,8 @@ import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
     private val voiceRequestCode = 7412
     private val wakePermissionCode = 7414
     private val wakeReceiver = object : BroadcastReceiver() {
@@ -42,6 +45,7 @@ class MainActivity : Activity() {
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        textToSpeech = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
@@ -102,7 +106,7 @@ class MainActivity : Activity() {
         }
     }
 
-    inner class JarvisBridge {
+    inner class JarvisBridge {\n        @JavascriptInterface\n        fun speak(text: String, language: String) {\n            runOnUiThread { if (ttsReady) { textToSpeech?.language = Locale.forLanguageTag(language); textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply") } }\n        }\n\n        @JavascriptInterface\n        fun stopSpeech() { runOnUiThread { textToSpeech?.stop() } }\n
         @JavascriptInterface
         fun startHeyJarvis() {
             runOnUiThread {
