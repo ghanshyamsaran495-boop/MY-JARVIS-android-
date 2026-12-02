@@ -44,7 +44,7 @@ function loadPhoneVoices(){
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
 window.onWakeWordDetected=()=>{try{AndroidJarvis?.speakWakeAcknowledgement?.();}catch(_){try{AndroidJarvis?.wakeAcknowledgementFinished?.();}catch(__){}}};
 let wakeActive=false;
-function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन लॉक पर चलना फोन की अनुमति और battery settings पर निर्भर है।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
+function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन ON रहने पर सुनता है; स्क्रीन OFF होते ही microphone बंद हो जाता है।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
 window.onWakeWordStatus=active=>setWakeState(active);
 window.onWakeWordError=message=>{setWakeState(false);$("wakeStatus").textContent="Wake word error: "+message;addBubble("Wake word: "+message);};
 function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}
@@ -133,7 +133,7 @@ if($("defaultVoice"))$("defaultVoice").onchange=()=>{
  const name=$("defaultVoice").value;localStorage.setItem("jarvis_phone_voice",name);
  if(window.AndroidJarvis?.setDefaultVoice){const ok=AndroidJarvis.setDefaultVoice(name);if(!ok)addBubble("यह फोन की आवाज़ चुनी नहीं जा सकी।")}
 };
-if($("voiceLang"))$("voiceLang").addEventListener("change",()=>{if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();const lang=$("voiceLang").value;const ok=window.AndroidJarvis?.setVoiceLanguage?.(lang);if(ok===false)addBubble("इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।");loadPhoneVoices();});
+if($("voiceLang")){const savedLang=localStorage.getItem("jarvis_voice_language")||"auto";$("voiceLang").value=savedLang;$("voiceLang").addEventListener("change",()=>{if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();const lang=$("voiceLang").value;localStorage.setItem("jarvis_voice_language",lang);const ok=window.AndroidJarvis?.setVoiceLanguage?.(lang);if(ok===false)addBubble("इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।");loadPhoneVoices();});}
 if($("previewPhoneVoice"))$("previewPhoneVoice").onclick=()=>phoneSpeak("नमस्ते! मैं MY JARVIS हूँ। यह आपके फोन की Default Voice है।");
 if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{
  if($("elevenVoice"))$("elevenVoice").value="";
