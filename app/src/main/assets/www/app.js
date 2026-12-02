@@ -90,8 +90,8 @@ async function askGemini(text){
   const id="req-"+(++nativeRequestCounter);
   return new Promise((resolve,reject)=>{nativePending.set(id,{resolve,reject});AndroidJarvis.askGemini(apiKey,promptWithMemory,id)});
  }
- const endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+encodeURIComponent(apiKey);
- const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:"तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"}]},contents:[{role:"user",parts:[{text:promptWithMemory}]}],generationConfig:{temperature:.7,maxOutputTokens:700}})});
+ const endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+ const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},body:JSON.stringify({systemInstruction:{parts:[{text:"तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"}]},contents:[{role:"user",parts:[{text:promptWithMemory}]}],generationConfig:{temperature:.7,maxOutputTokens:700}})});
  const data=await res.json();if(!res.ok)throw new Error(data.error?.message||"AI सेवा से जवाब नहीं मिला।");
  return data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"मुझे जवाब नहीं मिला।";
 }
