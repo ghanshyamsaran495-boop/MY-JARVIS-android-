@@ -434,7 +434,7 @@ class MainActivity : Activity() {
                 if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                     engine.setLanguage(Locale.forLanguageTag("hi-IN"))
                 }
-                val result = engine.speak("Yes?", TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_yes")
+                val result = engine.speak("Yes sir.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_yes")
                 if (result == TextToSpeech.ERROR) wakeAcknowledgementFinished()
             } catch (_: Exception) {
                 wakeAcknowledgementFinished()
