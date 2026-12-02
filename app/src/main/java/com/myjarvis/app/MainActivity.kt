@@ -146,6 +146,30 @@ class MainActivity : Activity() {
             }
         }
 
+
+        @JavascriptInterface
+        fun setLauncherIcon(choice: String): Boolean {
+            val aliases = mapOf(
+                "default" to "com.jarvisai.assistant.LauncherDefault",
+                "blue" to "com.jarvisai.assistant.LauncherBlue",
+                "purple" to "com.jarvisai.assistant.LauncherPurple"
+            )
+            val selected = aliases[choice] ?: return false
+            return try {
+                val flags = PackageManager.DONT_KILL_APP
+                val selectedComponent = android.content.ComponentName(this@MainActivity, selected)
+                packageManager.setComponentEnabledSetting(selectedComponent, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
+                aliases.filterKeys { it != choice }.values.forEach { name ->
+                    packageManager.setComponentEnabledSetting(
+                        android.content.ComponentName(this@MainActivity, name),
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        flags
+                    )
+                }
+                true
+            } catch (_: Exception) { false }
+        }
+
         @JavascriptInterface
         fun speak(text: String, language: String): Boolean {
             if (!ttsReady) return false
