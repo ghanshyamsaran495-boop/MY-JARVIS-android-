@@ -38,6 +38,8 @@ class MainActivity : Activity() {
     private var elevenPlayer: MediaPlayer? = null
     private val voiceRequestCode = 7412
     private val wakePermissionCode = 7414
+    private val voiceInputPermissionCode = 7415
+    private var pendingVoiceLanguage = "hi-IN"
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val type = intent?.getStringExtra("type")
@@ -479,18 +481,30 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun startVoiceRecognition(language: String) {
             runOnUiThread {
-                try {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "MY JARVIS को अपना कमांड बोलें")
-                    }
-                    startActivityForResult(intent, voiceRequestCode)
-                } catch (_: ActivityNotFoundException) {
-                    webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: इस फोन में voice recognition सेवा उपलब्ध नहीं है।')", null)
+                pendingVoiceLanguage = language
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), voiceInputPermissionCode)
+                } else {
+                    startNativeVoiceRecognition(language)
                 }
             }
+        }
+    }
+
+    private fun startNativeVoiceRecognition(language: String) {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "MY JARVIS को अपना कमांड बोलें")
+            }
+            startActivityForResult(intent, voiceRequestCode)
+        } catch (_: ActivityNotFoundException) {
+            webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: इस फोन में voice recognition सेवा उपलब्ध नहीं है।')", null)
+        } catch (e: Exception) {
+            webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote("ERROR: " + (e.message ?: "voice recognition शुरू नहीं हुआ")) + ")", null)
         }
     }
 
@@ -533,6 +547,9 @@ class MainActivity : Activity() {
         if (requestCode == wakePermissionCode) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) { if (startWakeWordService()) webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
             else webView.evaluateJavascript("window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली')", null)
+        } else if (requestCode == voiceInputPermissionCode) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startNativeVoiceRecognition(pendingVoiceLanguage)
+            else webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: voice command के लिए microphone अनुमति दें।')", null)
         }
     }
 
