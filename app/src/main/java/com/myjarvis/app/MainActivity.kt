@@ -526,9 +526,6 @@ class MainActivity : Activity() {
                 webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।')", null)
                 return
             }
-            val savedName = prefs.getString("voice_name", null)
-            val savedVoice = engine.voices?.firstOrNull { it.name == savedName && it.locale.language == locale.language }
-            if (savedVoice != null) engine.voice = savedVoice
             val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
             if (result == TextToSpeech.ERROR) {
                 webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('फोन की आवाज़ शुरू नहीं हो सकी।')", null)
