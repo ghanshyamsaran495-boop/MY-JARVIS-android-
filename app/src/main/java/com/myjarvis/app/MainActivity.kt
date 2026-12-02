@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     @Volatile private var ttsReady = false
     private var pendingPhoneSpeech: Pair<String, String>? = null
     private var elevenPlayer: MediaPlayer? = null
+    private val elevenPlaybackGeneration = java.util.concurrent.atomic.AtomicInteger(0)
     private val voiceRequestCode = 7412
     private val wakePermissionCode = 7414
     private val voiceInputPermissionCode = 7415
@@ -272,6 +273,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun speakElevenLabs(apiKey: String, voiceId: String, text: String, callbackId: String) {
+            val requestGeneration = elevenPlaybackGeneration.incrementAndGet()
             thread {
                 val audioFile = java.io.File(cacheDir, "jarvis_eleven_" + System.currentTimeMillis() + ".mp3")
                 try {
@@ -294,6 +296,7 @@ class MainActivity : Activity() {
                     connection.inputStream.use { input -> audioFile.outputStream().use { output -> input.copyTo(output) } }
                     connection.disconnect()
                     runOnUiThread {
+                        if (elevenPlaybackGeneration.get() != requestGeneration) { audioFile.delete(); return@runOnUiThread }
                         try {
                             elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
                             val player = MediaPlayer()
@@ -316,13 +319,14 @@ class MainActivity : Activity() {
                     }
                 } catch (e: Exception) {
                     audioFile.delete()
-                    runOnUiThread { webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "ElevenLabs request failed") + ")", null) }
+                    runOnUiThread { if (elevenPlaybackGeneration.get() == requestGeneration) webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "ElevenLabs request failed") + ")", null) }
                 }
             }
         }
 
         @JavascriptInterface
         fun stopElevenLabs() {
+            elevenPlaybackGeneration.incrementAndGet()
             runOnUiThread {
                 elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
                 elevenPlayer = null
@@ -515,6 +519,9 @@ class MainActivity : Activity() {
             val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
             prefs.edit().putString("voice_language", language).apply()
             val languageResult = engine.setLanguage(locale)
+            val savedVoiceName = prefs.getString("voice_name", null)
+            val savedVoice = engine.voices?.firstOrNull { it.name == savedVoiceName && it.locale.language == locale.language }
+            if (savedVoice != null) engine.voice = savedVoice
             if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                 webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।')", null)
                 return
