@@ -22,6 +22,23 @@ class WakeWordService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
 
+    private val acknowledgementTimeout = Runnable {
+        if (awaitingAcknowledgement) {
+            awaitingAcknowledgement = false
+            commandMode = false
+            emit("ERROR", "आवाज़ का जवाब नहीं मिला, फिर से Hey Jarvis बोलें")
+            scheduleRestart(300)
+        }
+    }
+
+    private val commandTimeout = Runnable {
+        if (commandMode) {
+            commandMode = false
+            emit("LISTENING", "")
+            scheduleRestart(300)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -33,15 +50,12 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             handler.removeCallbacksAndMessages(null)
-            stopSelf()
-            return START_STICKY
-        }
-
-        if (intent?.action == ACTION_ACK_COMPLETE) {
+            commandMode = false
             awaitingAcknowledgement = false
-            commandMode = true
-            handler.removeCallbacks(restart)
-            try { recognizer?.cancel() } catch (_: Exception) {}
+            destroyRecognizer()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         val stopIntent = PendingIntent.getService(
@@ -59,10 +73,16 @@ class WakeWordService : Service() {
         startForeground(7413, notification)
 
         if (intent?.action == ACTION_ACK_COMPLETE) {
-            // Let the native "Yes" acknowledgement finish before opening the command microphone.
-            handler.postDelayed(restart, 900)
+            awaitingAcknowledgement = false
+            commandMode = true
+            handler.removeCallbacks(acknowledgementTimeout)
+            handler.removeCallbacks(restart)
+            destroyRecognizer()
+            handler.removeCallbacks(commandTimeout)
+            handler.postDelayed(restart, 700)
+            handler.postDelayed(commandTimeout, COMMAND_TIMEOUT_MS)
         } else if (recognizer == null && !awaitingAcknowledgement) {
-            listen()
+            scheduleRestart(100)
         }
         return START_STICKY
     }
@@ -71,6 +91,13 @@ class WakeWordService : Service() {
         if (awaitingAcknowledgement) return
         handler.removeCallbacks(restart)
         handler.postDelayed(restart, delayMs)
+    }
+
+    private fun destroyRecognizer() {
+        val old = recognizer
+        recognizer = null
+        try { old?.cancel() } catch (_: Exception) {}
+        try { old?.destroy() } catch (_: Exception) {}
     }
 
     private fun listen() {
@@ -82,19 +109,11 @@ class WakeWordService : Service() {
         }
 
         try {
-            handler.removeCallbacks(restart)
-            val old = recognizer
-            recognizer = null
-            try { old?.destroy() } catch (_: Exception) {}
-
-            // Use Android's default speech service for wake phrases. On-device recognizers
-            // can report repeated NO_MATCH / model errors on some devices and cause restart loops.
+            destroyRecognizer()
             val current = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer = current
             current.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    emit("LISTENING", "")
-                }
+                override fun onReadyForSpeech(params: Bundle?) { emit("LISTENING", "") }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
@@ -104,25 +123,31 @@ class WakeWordService : Service() {
 
                 override fun onResults(results: Bundle?) {
                     if (recognizer !== current) return
-                    val handledWake = process(results)
-                    if (handledWake) return
-                    scheduleRestart(450)
+                    if (process(results)) return
+                    scheduleRestart(500)
                 }
 
                 override fun onError(error: Int) {
                     if (recognizer !== current || awaitingAcknowledgement) return
-                    // SpeechRecognizer commonly ends a listening session with NO_MATCH or timeout.
-                    // Restart one session at a time rather than stacking restart callbacks.
-                    scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800 else 900)
+                    if (commandMode) {
+                        commandMode = false
+                        handler.removeCallbacks(commandTimeout)
+                    }
+                    scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1600 else 900)
                 }
             })
 
             val commandLanguage = getSharedPreferences("jarvis_tts", MODE_PRIVATE)
                 .getString("recognition_language", "auto") ?: "auto"
+            val selectedLanguage = if (commandMode) {
+                if (commandLanguage == "auto") "hi-IN" else commandLanguage
+            } else {
+                "hi-IN"
+            }
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (commandMode) { if (commandLanguage == "auto") "hi-IN" else commandLanguage } else "en-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (commandMode) { if (commandLanguage == "auto") "hi-IN" else commandLanguage } else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedLanguage)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, selectedLanguage)
                 if (commandMode && commandLanguage == "auto" && Build.VERSION.SDK_INT >= 34) {
                     putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
@@ -133,11 +158,15 @@ class WakeWordService : Service() {
             }
             current.startListening(request)
         } catch (_: Exception) {
+            if (commandMode) {
+                commandMode = false
+                handler.removeCallbacks(commandTimeout)
+            }
             scheduleRestart(1500)
         }
     }
 
-    // Returns true when a wake phrase was handled and the service is waiting for acknowledgement.
+    // Returns true when this result was consumed and a controlled restart was scheduled.
     private fun process(bundle: Bundle?): Boolean {
         val phrase = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
         if (phrase.isBlank()) return false
@@ -158,17 +187,20 @@ class WakeWordService : Service() {
             awaitingAcknowledgement = true
             commandMode = false
             handler.removeCallbacks(restart)
+            handler.removeCallbacks(acknowledgementTimeout)
+            handler.postDelayed(acknowledgementTimeout, ACK_TIMEOUT_MS)
             emit("WAKE", "")
             try { recognizer?.cancel() } catch (_: Exception) {}
             return true
         }
 
         if (commandMode) {
-            // Stay in command mode so the user can issue follow-up commands without repeating the wake phrase.
+            commandMode = false
+            handler.removeCallbacks(commandTimeout)
             emit("COMMAND", phrase)
-            handler.removeCallbacks(restart)
             try { recognizer?.cancel() } catch (_: Exception) {}
-            return false
+            scheduleRestart(1400)
+            return true
         }
         return false
     }
@@ -179,8 +211,9 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        try { recognizer?.destroy() } catch (_: Exception) {}
-        recognizer = null
+        destroyRecognizer()
+        commandMode = false
+        awaitingAcknowledgement = false
         emit("STOPPED", "")
         super.onDestroy()
     }
@@ -190,6 +223,8 @@ class WakeWordService : Service() {
     companion object {
         const val EVENT = "com.myjarvis.app.WAKE_EVENT"
         private const val CHANNEL = "jarvis_mic"
+        private const val ACK_TIMEOUT_MS = 6000L
+        private const val COMMAND_TIMEOUT_MS = 12000L
         const val ACTION_ACK_COMPLETE = "com.myjarvis.app.ACK_COMPLETE"
         const val ACTION_STOP = "com.myjarvis.app.STOP_WAKE_WORD"
     }
