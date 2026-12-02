@@ -108,7 +108,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionCode)
-                } else startWakeWordService()
+                } else { startWakeWordService(); webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
             }
         }
 
@@ -120,7 +120,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun stopHeyJarvis() {
-            stopService(Intent(this@MainActivity, WakeWordService::class.java))
+            stopService(Intent(this@MainActivity, WakeWordService::class.java))\n            runOnUiThread { webView.evaluateJavascript("window.onWakeWordStatus(false)", null) }
         }
 
         @JavascriptInterface
@@ -257,7 +257,7 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == wakePermissionCode) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startWakeWordService()
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) { startWakeWordService(); webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
             else webView.evaluateJavascript("window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली')", null)
         }
     }
