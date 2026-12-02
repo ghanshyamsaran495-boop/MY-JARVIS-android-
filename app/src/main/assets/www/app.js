@@ -82,3 +82,45 @@ if($("loadElevenVoices"))$("loadElevenVoices").onclick=async()=>{if(!elevenKey){
 if($("elevenVoice"))$("elevenVoice").onchange=()=>localStorage.setItem("jarvis_eleven_voice",$("elevenVoice").value);
 if($("previewElevenVoice"))$("previewElevenVoice").onclick=()=>say("नमस्ते! मैं MY JARVIS हूँ।");
 if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{if($("elevenVoice"))$("elevenVoice").value="";localStorage.removeItem("jarvis_eleven_voice");addBubble("अब फोन की आवाज़ इस्तेमाल होगी।")};
+
+
+// Custom in-app branding: images are resized before local storage to avoid quota issues.
+const BRAND_KEYS={logo:"my_jarvis_custom_logo_v1",icon:"my_jarvis_custom_icon_v1"};
+function applyBranding(){
+ const logoOn=localStorage.getItem("my_jarvis_logo_enabled")==="true";
+ const iconOn=localStorage.getItem("my_jarvis_icon_enabled")==="true";
+ const logo=localStorage.getItem(BRAND_KEYS.logo)||"";
+ const icon=localStorage.getItem(BRAND_KEYS.icon)||"";
+ const logoImage=$("customLogoDisplay"),brandTitle=$("defaultBrand");
+ const iconImage=$("customIconDisplay"),orb=$("defaultOrb");
+ if(logoImage){logoImage.src=logo;logoImage.hidden=!(logoOn&&logo);brandTitle.hidden=logoOn&&!!logo;}
+ if(iconImage){iconImage.src=icon;iconImage.hidden=!(iconOn&&icon);orb.hidden=iconOn&&!!icon;}
+ if($("logoEnabled"))$("logoEnabled").checked=logoOn;
+ if($("iconEnabled"))$("iconEnabled").checked=iconOn;
+}
+function storeBrandImage(file,key){
+ if(!file||!file.type.startsWith("image/")){addBubble("कृपया सही image file चुनें।");return}
+ const reader=new FileReader();
+ reader.onerror=()=>addBubble("Image पढ़ नहीं पाई। दूसरी image चुनें।");
+ reader.onload=()=>{
+  const image=new Image();
+  image.onerror=()=>addBubble("यह image खुल नहीं पाई।");
+  image.onload=()=>{
+   const canvas=document.createElement("canvas"),max=512;
+   const scale=Math.min(1,max/Math.max(image.width,image.height));
+   canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+   const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   try{localStorage.setItem(key,canvas.toDataURL("image/jpeg",0.82));applyBranding();addBubble("Image इस फोन में सेव हो गई।")}
+   catch(e){addBubble("Image सेव नहीं हुई। छोटी image चुनें या पुरानी image हटाएँ।")}
+  };
+  image.src=reader.result;
+ };
+ reader.readAsDataURL(file);
+}
+if($("logoEnabled"))$("logoEnabled").onchange=e=>{localStorage.setItem("my_jarvis_logo_enabled",String(e.target.checked));applyBranding()};
+if($("iconEnabled"))$("iconEnabled").onchange=e=>{localStorage.setItem("my_jarvis_icon_enabled",String(e.target.checked));applyBranding()};
+if($("logoPicker"))$("logoPicker").onchange=e=>{storeBrandImage(e.target.files?.[0],BRAND_KEYS.logo);e.target.value=""};
+if($("iconPicker"))$("iconPicker").onchange=e=>{storeBrandImage(e.target.files?.[0],BRAND_KEYS.icon);e.target.value=""};
+if($("clearLogo"))$("clearLogo").onclick=()=>{localStorage.removeItem(BRAND_KEYS.logo);localStorage.setItem("my_jarvis_logo_enabled","false");applyBranding();addBubble("Custom logo हट गया।")};
+if($("clearIcon"))$("clearIcon").onclick=()=>{localStorage.removeItem(BRAND_KEYS.icon);localStorage.setItem("my_jarvis_icon_enabled","false");applyBranding();addBubble("Custom icon हट गया।")};
+applyBranding();
