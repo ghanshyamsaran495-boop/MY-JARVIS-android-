@@ -2,7 +2,12 @@ const $=id=>document.getElementById(id);
 const chat=$("chat"),promptBox=$("prompt");
 let apiKey=localStorage.getItem("jarvis_gemini_key")||"";$("apiKey").value=apiKey;
 function addBubble(text,who="bot"){const d=document.createElement("div");d.className="bubble "+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
-function say(text){if(!$("speakReply").checked||!("speechSynthesis"in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}
+let elevenKey=localStorage.getItem("jarvis_eleven_key")||"";let elevenAudio=null;
+if($("elevenKey"))$("elevenKey").value=elevenKey;
+async function speakEleven(text){const voice=$("elevenVoice")?.value;if(!elevenKey||!voice)return false;try{const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(voice),{method:"POST",headers:{"xi-api-key":elevenKey,"Content-Type":"application/json","Accept":"audio/mpeg"},body:JSON.stringify({text,model_id:"eleven_multilingual_v2",voice_settings:{stability:0.5,similarity_boost:0.75}})});if(!response.ok)throw new Error("ElevenLabs error "+response.status);const blob=await response.blob();if(elevenAudio){elevenAudio.pause();URL.revokeObjectURL(elevenAudio.src)}elevenAudio=new Audio(URL.createObjectURL(blob));await elevenAudio.play();return true}catch(e){addBubble("ElevenLabs आवाज़ नहीं चली: "+e.message+" — फोन की आवाज़ इस्तेमाल कर रहा हूँ।");return false}}
+function say(text){if(!$("speakReply").checked)return;if(elevenKey&&$("elevenVoice")?.value){speakEleven(text).then(ok=>{if(!ok)phoneSpeak(text)});return}phoneSpeak(text)}
+function phoneSpeak(text){if(window.AndroidJarvis?.speak){AndroidJarvis.speak(text,$("voiceLang").value);return}if("speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=$("voiceLang").value;speechSynthesis.speak(u)}}
+
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
 window.onWakeWordDetected=()=>{const resume=()=>{try{AndroidJarvis?.wakeAcknowledgementFinished?.()}catch(_){}};if(!("speechSynthesis"in window)){resume();return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Yes.");u.lang="en-IN";u.onend=resume;u.onerror=resume;speechSynthesis.speak(u)};
 let wakeActive=false;\nfunction setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis सुन रहा है। स्क्रीन बंद होने पर भी सेवा चालू रह सकती है; notification से बंद करें।":"Wake word बंद है।";}\nwindow.onWakeWordStatus=active=>setWakeState(active);
@@ -70,3 +75,9 @@ if($("clearMemory"))$("clearMemory").onclick=()=>{if(confirm("क्या स�
 renderMemories();
 document.querySelectorAll("[data-fb]").forEach(button=>button.addEventListener("click",()=>send(button.dataset.fb)));
 if($("metaSuite"))$("metaSuite").onclick=()=>openUrl("https://business.facebook.com/");
+
+if($("saveElevenKey"))$("saveElevenKey").onclick=()=>{elevenKey=$("elevenKey").value.trim();if(elevenKey)localStorage.setItem("jarvis_eleven_key",elevenKey);else localStorage.removeItem("jarvis_eleven_key");addBubble(elevenKey?"ElevenLabs key इस फोन में सेव हो गई।":"ElevenLabs key हटा दी गई।")};
+if($("loadElevenVoices"))$("loadElevenVoices").onclick=async()=>{if(!elevenKey){addBubble("पहले ElevenLabs API key डालकर सेव करें।");return}try{const res=await fetch("https://api.elevenlabs.io/v1/voices",{headers:{"xi-api-key":elevenKey}});if(!res.ok)throw new Error("HTTP "+res.status);const data=await res.json();const select=$("elevenVoice");select.replaceChildren();(data.voices||[]).forEach(v=>{const option=document.createElement("option");option.value=v.voice_id;option.textContent=v.name;select.appendChild(option)});const saved=localStorage.getItem("jarvis_eleven_voice");if(saved)select.value=saved;select.onchange=()=>localStorage.setItem("jarvis_eleven_voice",select.value);if(select.options.length)addBubble("ElevenLabs की "+select.options.length+" आवाज़ें मिल गईं।")}catch(e){addBubble("Voices लोड नहीं हुईं: "+e.message)}};
+if($("elevenVoice"))$("elevenVoice").onchange=()=>localStorage.setItem("jarvis_eleven_voice",$("elevenVoice").value);
+if($("previewElevenVoice"))$("previewElevenVoice").onclick=()=>say("नमस्ते! मैं MY JARVIS हूँ।");
+if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{if($("elevenVoice"))$("elevenVoice").value="";localStorage.removeItem("jarvis_eleven_voice");addBubble("अब फोन की आवाज़ इस्तेमाल होगी।")};
