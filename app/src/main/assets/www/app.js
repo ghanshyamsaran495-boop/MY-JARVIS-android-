@@ -173,7 +173,7 @@ function storeBrandImage(file,key){
    const scale=Math.min(1,max/Math.max(image.width,image.height));
    canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
    const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0,canvas.width,canvas.height);
-   try{localStorage.setItem(key,canvas.toDataURL("image/webp",0.82));applyBranding();addBubble("Image इस फोन में सेव हो गई।")}
+   try{localStorage.setItem(key,canvas.toDataURL("image/webp",0.82));const enabledKey=key===BRAND_KEYS.logo?"my_jarvis_logo_enabled":"my_jarvis_icon_enabled";localStorage.setItem(enabledKey,"true");applyBranding();addBubble(key===BRAND_KEYS.logo?"Custom Logo बदल गया और सेव हो गया।":"Custom Icon बदल गया और सेव हो गया।")}
    catch(e){addBubble("Image सेव नहीं हुई। छोटी image चुनें या पुरानी image हटाएँ।")}
   };
   image.src=reader.result;
