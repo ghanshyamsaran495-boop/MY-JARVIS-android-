@@ -486,6 +486,7 @@ class MainActivity : Activity() {
         fun startVoiceRecognition(language: String) {
             runOnUiThread {
                 pendingVoiceLanguage = language
+                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("recognition_language", language).apply()
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), voiceInputPermissionCode)
                 } else {
@@ -499,8 +500,12 @@ class MainActivity : Activity() {
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (language == "auto") "hi-IN" else language)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (language == "auto") "hi-IN" else language)
+                if (language == "auto" && Build.VERSION.SDK_INT >= 34) {
+                    putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
+                    putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
+                }
                 putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "MY JARVIS को अपना कमांड बोलें")
             }
@@ -515,7 +520,7 @@ class MainActivity : Activity() {
     private fun speakWithPhoneTts(text: String, language: String) {
         val engine = textToSpeech ?: return
         try {
-            val locale = Locale.forLanguageTag(language)
+            val locale = Locale.forLanguageTag(if (language == "auto") "hi-IN" else language)
             val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
             prefs.edit().putString("voice_language", language).apply()
             val languageResult = engine.setLanguage(locale)
