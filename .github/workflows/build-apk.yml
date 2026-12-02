@@ -42,7 +42,7 @@ jobs:
           test -s "$RUNNER_TEMP/myjarvis-release.jks"
           chmod 600 "$RUNNER_TEMP/myjarvis-release.jks"
 
-      - name: Build signed release APK only
+      - name: Run unit tests and build signed release APK
         env:
           MYJARVIS_KEYSTORE_FILE: ${{ runner.temp }}/myjarvis-release.jks
           MYJARVIS_KEYSTORE_PASSWORD: ${{ secrets.MYJARVIS_KEYSTORE_PASSWORD }}
@@ -78,8 +78,7 @@ jobs:
             JARVIS AI signed release build.
             Package: com.jarvisai.assistant
             Version: 1.1.1 (versionCode 12)
-            This is the release APK, not app-debug.apk.
-            APK signature verification is included in the workflow artifact.
+                        APK signature verification is included in the workflow artifact.
             Play Protect makes its own independent security decision; signing does not guarantee approval.
           files: release-output/JARVIS-AI-1.1.1-release.apk
           make_latest: true
