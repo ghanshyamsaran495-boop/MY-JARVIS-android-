@@ -106,7 +106,15 @@ class MainActivity : Activity() {
         }
     }
 
-    inner class JarvisBridge {\n        @JavascriptInterface\n        fun speak(text: String, language: String) {\n            runOnUiThread { if (ttsReady) { textToSpeech?.language = Locale.forLanguageTag(language); textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply") } }\n        }\n\n        @JavascriptInterface\n        fun stopSpeech() { runOnUiThread { textToSpeech?.stop() } }\n
+    inner class JarvisBridge {
+        @JavascriptInterface
+        fun speak(text: String, language: String) {
+            runOnUiThread { if (ttsReady) { textToSpeech?.language = Locale.forLanguageTag(language); textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply") } }
+        }
+
+        @JavascriptInterface
+        fun stopSpeech() { runOnUiThread { textToSpeech?.stop() } }
+
         @JavascriptInterface
         fun startHeyJarvis() {
             runOnUiThread {
