@@ -145,3 +145,11 @@ if(launcherIconSelect){
   else $("launcherIconStatus").textContent="Icon नहीं बदल पाया। ऐप को दोबारा खोलकर कोशिश करें।";
  };
 }
+
+const themePicker=$("appTheme");
+if(themePicker){
+ const applyTheme=(name)=>{const allowed=["default","blue","purple","green","red","light"];const theme=allowed.includes(name)?name:"default";document.body.dataset.theme=theme==="default"?"":theme;themePicker.value=theme;localStorage.setItem("my_jarvis_theme_v1",theme);return theme};
+ const savedTheme=localStorage.getItem("my_jarvis_theme_v1")||"default";
+ applyTheme(savedTheme);
+ $("applyTheme").onclick=()=>{const theme=applyTheme(themePicker.value);$("themeStatus").textContent="Theme लागू हो गई: "+themePicker.options[themePicker.selectedIndex].text;addBubble("App की theme बदल दी गई।")};
+}
