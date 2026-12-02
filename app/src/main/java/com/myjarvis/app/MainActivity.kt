@@ -12,6 +12,7 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.media.MediaPlayer
 import android.util.Base64
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var elevenPlayer: MediaPlayer? = null
     private val voiceRequestCode = 7412
     private val wakePermissionCode = 7414
     private val wakeReceiver = object : BroadcastReceiver() {
@@ -226,6 +228,88 @@ class MainActivity : Activity() {
         fun stopSpeech() { runOnUiThread { textToSpeech?.stop() } }
 
         @JavascriptInterface
+        fun getElevenVoices(apiKey: String, callbackId: String) {
+            thread {
+                val result = try {
+                    val connection = URL("https://api.elevenlabs.io/v1/voices").openConnection() as HttpURLConnection
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = 10000
+                    connection.readTimeout = 15000
+                    connection.setRequestProperty("xi-api-key", apiKey)
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream.bufferedReader().use { it.readText() }
+                    connection.disconnect()
+                    if (code !in 200..299) throw Exception("HTTP $code: " + (JSONObject(body).optString("detail").ifBlank { body.take(180) }))
+                    body
+                } catch (e: Exception) {
+                    JSONObject().put("error", e.message ?: "नेटवर्क समस्या").toString()
+                }
+                val payload = JSONObject.quote(result)
+                runOnUiThread { webView.evaluateJavascript("window.onElevenVoicesLoaded && window.onElevenVoicesLoaded(" + JSONObject.quote(callbackId) + "," + payload + ")", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun speakElevenLabs(apiKey: String, voiceId: String, text: String, callbackId: String) {
+            thread {
+                val audioFile = java.io.File(cacheDir, "jarvis_eleven_" + System.currentTimeMillis() + ".mp3")
+                try {
+                    val connection = URL("https://api.elevenlabs.io/v1/text-to-speech/" + java.net.URLEncoder.encode(voiceId, "UTF-8")).openConnection() as HttpURLConnection
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 10000
+                    connection.readTimeout = 30000
+                    connection.doOutput = true
+                    connection.setRequestProperty("xi-api-key", apiKey)
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.setRequestProperty("Accept", "audio/mpeg")
+                    val body = JSONObject().put("text", text).put("model_id", "eleven_multilingual_v2")
+                        .put("voice_settings", JSONObject().put("stability", 0.5).put("similarity_boost", 0.75)).toString()
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    if (code !in 200..299) {
+                        val error = (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() }
+                        throw Exception("HTTP $code: " + error.take(180))
+                    }
+                    connection.inputStream.use { input -> audioFile.outputStream().use { output -> input.copyTo(output) } }
+                    connection.disconnect()
+                    runOnUiThread {
+                        try {
+                            elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
+                            val player = MediaPlayer()
+                            elevenPlayer = player
+                            player.setDataSource(audioFile.absolutePath)
+                            player.setOnPreparedListener { it.start(); webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",true,'')", null) }
+                            player.setOnCompletionListener { it.release(); if (elevenPlayer === it) elevenPlayer = null; audioFile.delete() }
+                            player.setOnErrorListener { p, _, _ ->
+                                p.release()
+                                if (elevenPlayer === p) elevenPlayer = null
+                                audioFile.delete()
+                                webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false,'Audio playback failed')", null)
+                                true
+                            }
+                            player.prepareAsync()
+                        } catch (e: Exception) {
+                            audioFile.delete()
+                            webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "Audio playback failed") + ")", null)
+                        }
+                    }
+                } catch (e: Exception) {
+                    audioFile.delete()
+                    runOnUiThread { webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "ElevenLabs request failed") + ")", null) }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun stopElevenLabs() {
+            runOnUiThread {
+                elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
+                elevenPlayer = null
+            }
+        }
+
+        @JavascriptInterface
         fun startHeyJarvis() {
             runOnUiThread {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -404,6 +488,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
         textToSpeech?.stop()
+        elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
+        elevenPlayer = null
         textToSpeech?.shutdown()
         textToSpeech = null
         super.onDestroy()
