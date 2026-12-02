@@ -8,6 +8,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
+import android.util.Base64
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -107,6 +112,40 @@ class MainActivity : Activity() {
     }
 
     inner class JarvisBridge {
+        @JavascriptInterface
+        fun addHomeScreenShortcut(imageDataUrl: String) {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    webView.evaluateJavascript("window.onHomeShortcutResult(false, 'इस Android version में custom shortcut supported नहीं है।')", null)
+                    return@runOnUiThread
+                }
+                try {
+                    val shortcutManager = getSystemService(ShortcutManager::class.java)
+                    if (!shortcutManager.isRequestPinShortcutSupported) {
+                        webView.evaluateJavascript("window.onHomeShortcutResult(false, 'आपका launcher Home Screen shortcut जोड़ने की अनुमति नहीं देता।')", null)
+                        return@runOnUiThread
+                    }
+                    val encoded = imageDataUrl.substringAfter("base64,", "")
+                    if (encoded.isBlank()) throw IllegalArgumentException("पहले Custom Icon चुनें।")
+                    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        ?: throw IllegalArgumentException("Icon image पढ़ नहीं पाई।")
+                    val launchIntent = Intent(this@MainActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+                    val shortcut = ShortcutInfo.Builder(this@MainActivity, "my_jarvis_custom_home")
+                        .setShortLabel("MY JARVIS")
+                        .setLongLabel("MY JARVIS Assistant")
+                        .setIcon(Icon.createWithBitmap(bitmap))
+                        .setIntent(launchIntent)
+                        .build()
+                    shortcutManager.requestPinShortcut(shortcut, null)
+                    webView.evaluateJavascript("window.onHomeShortcutResult(true, 'Home Screen पर MY JARVIS shortcut जोड़ने का अनुरोध भेज दिया है। Launcher की पुष्टि स्वीकार करें।')", null)
+                } catch (e: Exception) {
+                    val message = JSONObject.quote(e.message ?: "Shortcut नहीं बन पाया।")
+                    webView.evaluateJavascript("window.onHomeShortcutResult(false, $message)", null)
+                }
+            }
+        }
+
         @JavascriptInterface
         fun speak(text: String, language: String): Boolean {
             if (!ttsReady) return false
