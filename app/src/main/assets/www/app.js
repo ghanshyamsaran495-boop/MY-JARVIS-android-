@@ -133,7 +133,7 @@ if($("defaultVoice"))$("defaultVoice").onchange=()=>{
  const name=$("defaultVoice").value;localStorage.setItem("jarvis_phone_voice",name);
  if(window.AndroidJarvis?.setDefaultVoice){const ok=AndroidJarvis.setDefaultVoice(name);if(!ok)addBubble("यह फोन की आवाज़ चुनी नहीं जा सकी।")}
 };
-if($("voiceLang"))$("voiceLang").addEventListener("change",()=>{if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();loadPhoneVoices();});
+if($("voiceLang"))$("voiceLang").addEventListener("change",()=>{if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();const lang=$("voiceLang").value;const ok=window.AndroidJarvis?.setVoiceLanguage?.(lang);if(ok===false)addBubble("इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।");loadPhoneVoices();});
 if($("previewPhoneVoice"))$("previewPhoneVoice").onclick=()=>phoneSpeak("नमस्ते! मैं MY JARVIS हूँ। यह आपके फोन की Default Voice है।");
 if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{
  if($("elevenVoice"))$("elevenVoice").value="";
