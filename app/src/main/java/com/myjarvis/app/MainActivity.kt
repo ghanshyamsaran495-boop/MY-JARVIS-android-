@@ -520,9 +520,10 @@ class MainActivity : Activity() {
     private fun speakWithPhoneTts(text: String, language: String) {
         val engine = textToSpeech ?: return
         try {
-            val locale = Locale.forLanguageTag(if (language == "auto") "hi-IN" else language)
+            val outputLanguage = if (language == "auto") "hi-IN" else language
+            val locale = Locale.forLanguageTag(outputLanguage)
             val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
-            prefs.edit().putString("voice_language", language).apply()
+            prefs.edit().putString("voice_language", outputLanguage).apply()
             val languageResult = engine.setLanguage(locale)
             val savedVoiceName = prefs.getString("voice_name", null)
             val savedVoice = engine.voices?.firstOrNull { it.name == savedVoiceName && it.locale.language == locale.language }
