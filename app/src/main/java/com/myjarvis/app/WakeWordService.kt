@@ -64,7 +64,7 @@ class WakeWordService : Service() {
         } else if (recognizer == null && !awaitingAcknowledgement) {
             listen()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun scheduleRestart(delayMs: Long) {
@@ -164,7 +164,7 @@ class WakeWordService : Service() {
         }
 
         if (commandMode) {
-            commandMode = false
+            // Stay in command mode so the user can issue follow-up commands without repeating the wake phrase.
             emit("COMMAND", phrase)
             handler.removeCallbacks(restart)
             try { recognizer?.cancel() } catch (_: Exception) {}
