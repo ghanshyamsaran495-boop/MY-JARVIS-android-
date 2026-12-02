@@ -112,7 +112,7 @@ if($("usePhoneVoice"))$("usePhoneVoice").onclick=()=>{
  if(window.AndroidJarvis?.stopSpeech)AndroidJarvis.stopSpeech();
  addBubble("अब फोन की Default Voice इस्तेमाल होगी। Online Voice पर वापस जाने के लिए अपनी Online Voice चुनें।");
 };
-loadPhoneVoices();
+loadPhoneVoices();setTimeout(loadPhoneVoices,1000);
 
 if($("previewElevenVoice"))$("previewElevenVoice").onclick=()=>say("नमस्ते! मैं MY JARVIS हूँ।");
 
