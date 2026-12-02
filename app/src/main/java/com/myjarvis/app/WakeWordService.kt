@@ -24,11 +24,17 @@ class WakeWordService : Service() {
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) stopSelf()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         val channel = NotificationChannel(CHANNEL, "MY JARVIS microphone", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -105,6 +111,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         try { recognizer?.destroy() } catch (_: Exception) {}
         super.onDestroy()
     }
