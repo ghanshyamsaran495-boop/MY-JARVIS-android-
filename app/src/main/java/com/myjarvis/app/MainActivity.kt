@@ -108,8 +108,10 @@ class MainActivity : Activity() {
 
     inner class JarvisBridge {
         @JavascriptInterface
-        fun speak(text: String, language: String) {
-            runOnUiThread { if (ttsReady) { textToSpeech?.language = Locale.forLanguageTag(language); textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply") } }
+        fun speak(text: String, language: String): Boolean {
+            if (!ttsReady) return false
+            runOnUiThread { textToSpeech?.language = Locale.forLanguageTag(language); textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply") }
+            return true
         }
 
         @JavascriptInterface
@@ -160,14 +162,14 @@ class MainActivity : Activity() {
                     val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8"))
                     val connection = endpoint.openConnection() as HttpURLConnection
                     connection.requestMethod = "POST"
-                    connection.connectTimeout = 20000
-                    connection.readTimeout = 30000
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 15000
                     connection.doOutput = true
                     connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     val body = JSONObject().apply {
                         put("systemInstruction", JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", "तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"))))
                         put("contents", org.json.JSONArray().put(JSONObject().put("role", "user").put("parts", org.json.JSONArray().put(JSONObject().put("text", prompt)))))
-                        put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 700))
+                        put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 450))
                     }
                     connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
