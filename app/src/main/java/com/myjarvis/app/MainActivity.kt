@@ -173,9 +173,52 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun getDefaultVoices(language: String): String {
+            if (!ttsReady) return "[]"
+            val requested = Locale.forLanguageTag(language).language
+            val voices = textToSpeech?.voices?.filter { it.locale.language == requested } ?: emptyList()
+            val result = org.json.JSONArray()
+            voices.sortedWith(compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.name }).forEach { voice ->
+                val item = JSONObject()
+                item.put("name", voice.name)
+                item.put("locale", voice.locale.toLanguageTag())
+                item.put("quality", voice.quality)
+                item.put("networkRequired", voice.isNetworkConnectionRequired)
+                result.put(item)
+            }
+            return result.toString()
+        }
+
+        @JavascriptInterface
+        fun setDefaultVoice(name: String): Boolean {
+            if (!ttsReady) return false
+            return try {
+                val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
+                if (name.isBlank()) {
+                    prefs.edit().remove("voice_name").apply()
+                    val language = Locale.forLanguageTag(prefs.getString("voice_language", "hi-IN") ?: "hi-IN")
+                    textToSpeech?.language = language
+                } else {
+                    val voice = textToSpeech?.voices?.firstOrNull { it.name == name } ?: return false
+                    textToSpeech?.voice = voice
+                    prefs.edit().putString("voice_name", name).apply()
+                }
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
         fun speak(text: String, language: String): Boolean {
             if (!ttsReady) return false
-            runOnUiThread { textToSpeech?.language = Locale.forLanguageTag(language); textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply") }
+            runOnUiThread {
+                val locale = Locale.forLanguageTag(language)
+                textToSpeech?.language = locale
+                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("voice_language", language).apply()
+                val savedName = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).getString("voice_name", null)
+                val savedVoice = textToSpeech?.voices?.firstOrNull { it.name == savedName && it.locale.language == locale.language }
+                if (savedVoice != null) textToSpeech?.voice = savedVoice
+                textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            }
             return true
         }
 
