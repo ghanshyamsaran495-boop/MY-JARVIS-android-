@@ -26,7 +26,12 @@ class WakeWordService : Service() {
     private val restart = Runnable { listen() }
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) stopSelf()
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                handler.removeCallbacksAndMessages(null)
+                try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+                recognizer = null
+                stopSelf()
+            }
         }
     }
 
@@ -110,6 +115,7 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        emit("STOPPED", "")
         handler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         try { recognizer?.destroy() } catch (_: Exception) {}
