@@ -5,10 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.speech.RecognitionListener
@@ -24,26 +22,16 @@ class WakeWordService : Service() {
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
-    private val screenReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                handler.removeCallbacksAndMessages(null)
-                try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
-                recognizer = null
-                stopSelf()
-            }
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL, "MY JARVIS microphone", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        val channel = NotificationChannel(CHANNEL, "MY JARVIS microphone", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_STICKY }
         if (intent?.action == ACTION_ACK_COMPLETE && awaitingAcknowledgement) {
             awaitingAcknowledgement = false
             commandMode = true
@@ -52,7 +40,7 @@ class WakeWordService : Service() {
         val stopIntent = PendingIntent.getService(this, 7415, Intent(this, WakeWordService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("MY JARVIS सक्रिय")
-            .setContentText("Hey Jarvis सुन रहा है — बंद करने के लिए Stop दबाएँ")
+            .setContentText("Hey Jarvis सक्रिय है — स्क्रीन लॉक होने पर भी सुन सकता है। Stop दबाकर बंद करें")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .addAction(android.R.drawable.ic_media_pause, "Stop microphone", stopIntent)
             .setOngoing(true).build()
@@ -65,7 +53,7 @@ class WakeWordService : Service() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { emit("ERROR", "Speech recognition उपलब्ध नहीं है"); stopSelf(); return }
         try {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) SpeechRecognizer.createOnDeviceSpeechRecognizer(this) else SpeechRecognizer.createSpeechRecognizer(this)
             recognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -117,7 +105,6 @@ class WakeWordService : Service() {
     override fun onDestroy() {
         emit("STOPPED", "")
         handler.removeCallbacksAndMessages(null)
-        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         try { recognizer?.destroy() } catch (_: Exception) {}
         super.onDestroy()
     }
