@@ -69,7 +69,10 @@ class WakeWordService : Service() {
                 override fun onEndOfSpeech() {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onPartialResults(results: Bundle?) { /* Wait for final phrase to avoid treating partial speech as a command. */ }
-                override fun onResults(results: Bundle?) { process(results); if (!awaitingAcknowledgement) handler.postDelayed(restart, 500) }
+                override fun onResults(results: Bundle?) {
+                    process(results)
+                    if (!awaitingAcknowledgement && !commandMode) handler.postDelayed(restart, 500)
+                }
                 override fun onError(error: Int) { if (!awaitingAcknowledgement) handler.postDelayed(restart, 1200) }
             })
             val lang = if (commandMode) "hi-IN" else "en-IN"
@@ -97,6 +100,7 @@ class WakeWordService : Service() {
             emit("COMMAND", phrase)
             handler.removeCallbacks(restart)
             recognizer?.cancel()
+            handler.removeCallbacks(restart)
             handler.postDelayed(restart, 800)
         }
     }
