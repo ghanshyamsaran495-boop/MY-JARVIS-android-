@@ -216,10 +216,8 @@ class WakeWordService : Service() {
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (commandMode) 1200L else 1500L
                         else -> 1100L
                     }
-                    if (commandMode && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                        commandMode = false
-                        handler.removeCallbacks(commandTimeout)
-                    }
+                    // Keep command mode active across recognizer timeouts/errors.
+                    // The command window is controlled by commandTimeout, not one session.
                     scheduleRestart(delay)
                 }
             })
@@ -239,7 +237,13 @@ class WakeWordService : Service() {
                     putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                 }
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, commandMode)
+                // Allow a natural pause so the user can finish the whole command.
+                if (commandMode) {
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
+                }
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
@@ -313,7 +317,7 @@ class WakeWordService : Service() {
         const val EVENT = "com.myjarvis.app.WAKE_EVENT"
         private const val CHANNEL = "jarvis_mic"
         private const val ACK_TIMEOUT_MS = 6000L
-        private const val COMMAND_TIMEOUT_MS = 12000L
+        private const val COMMAND_TIMEOUT_MS = 30000L
         const val ACTION_ACK_COMPLETE = "com.myjarvis.app.ACK_COMPLETE"
         const val ACTION_STOP = "com.myjarvis.app.STOP_WAKE_WORD"
     }
