@@ -93,7 +93,7 @@ jobs:
           body: |
             MY JARVIS signed release build without Accessibility Service; screen-lock wake listening, expanded offline commands, and encrypted API key storage.
             Package: com.jarvisai.assistant
-            Version: 1.2.9 (versionCode 29)
+            Version: 1.2.9 (versionCode 30)
             APK signature verification and package metadata are included in the workflow artifact.
             Play Protect makes its own independent security decision; signing does not guarantee approval.
           files: release-output/MY-JARVIS-1.2.9-release.apk
