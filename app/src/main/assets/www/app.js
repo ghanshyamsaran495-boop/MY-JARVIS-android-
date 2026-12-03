@@ -58,6 +58,11 @@ function launchApp(id){if(window.AndroidJarvis?.launchApp)AndroidJarvis.launchAp
 function launchAnyApp(name){if(window.AndroidJarvis?.launchAppByName)AndroidJarvis.launchAppByName(name);else addBubble("यह सुविधा Android ऐप में उपलब्ध है।")}
 window.onNativeAppLaunchResult=(message)=>addBubble(message);
 function offlineCommand(raw){const q=raw.toLowerCase().trim();
+ // Route supported Android device controls to the native bridge before AI fallback.
+ if(/wifi|wi-fi|वाइफाई|bluetooth|ब्लूटूथ|settings|सेटिंग|alarm|अलार्म/.test(q)&&window.AndroidJarvis?.executeCommand){
+  const ok=window.AndroidJarvis.executeCommand(raw);
+  if(ok)return /wifi|wi-fi|वाइफाई/.test(q)?"Wi-Fi settings खोल रहा हूँ।":/bluetooth|ब्लूटूथ/.test(q)?"Bluetooth settings खोल रहा हूँ।":/alarm|अलार्म/.test(q)?"Alarm सेट करने का पेज खोल रहा हूँ।":"फोन की Settings खोल रहा हूँ।";
+ }
 const appCommands=[
  [/whatsapp|व्हाट्सऐप|वाट्सऐप/,"whatsapp","WhatsApp"],
  [/instagram|इंस्टाग्राम/,"instagram","Instagram"],
