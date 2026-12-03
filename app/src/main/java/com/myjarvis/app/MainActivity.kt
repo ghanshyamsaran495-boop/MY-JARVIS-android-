@@ -466,10 +466,21 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun stopHeyJarvis() {
-            val stopIntent = Intent(this@MainActivity, WakeWordService::class.java).apply {
-                action = WakeWordService.ACTION_STOP
+            runOnUiThread {
+                // Persist OFF before sending the stop command so onResume cannot
+                // race and immediately start the microphone service again.
+                startWakeAfterPermission = false
+                getSharedPreferences("jarvis_wake", MODE_PRIVATE)
+                    .edit().putBoolean("enabled", false).apply()
+                val stopIntent = Intent(this@MainActivity, WakeWordService::class.java).apply {
+                    action = WakeWordService.ACTION_STOP
+                }
+                try {
+                    startService(stopIntent)
+                } catch (_: Exception) {
+                    stopService(Intent(this@MainActivity, WakeWordService::class.java))
+                }
             }
-            startService(stopIntent)
         }
 
         @JavascriptInterface
