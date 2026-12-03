@@ -44,7 +44,8 @@ function loadPhoneVoices(){
 // Hey Jarvis native wake-word callback; acknowledge only "Yes."
 window.onWakeWordDetected=()=>{try{if(window.AndroidJarvis?.speakWakeAcknowledgement){AndroidJarvis.speakWakeAcknowledgement();}else{addBubble("Wake acknowledgement सुविधा उपलब्ध नहीं है।");}}catch(e){addBubble("Wake acknowledgement error: "+e.message);}};
 let wakeActive=false;
-function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Hey Jarvis स्क्रीन OFF होने पर भी सुन सकता है। लगातार mic + CPU चालू रहने से battery तेजी से घट सकती है। Notification और background permission चालू रखें।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
+function setWakeState(active){wakeActive=!!active;const b=$("wakeToggle");if(b){b.textContent=wakeActive?"🎙️ Hey Jarvis: ON":"🎙️ Hey Jarvis: OFF";b.setAttribute("aria-pressed",String(wakeActive));} $("wakeStatus").textContent=wakeActive?"Screen ON रहते Hey Jarvis सुन रहा है। Screen OFF पर microphone और listening service बंद हो जाएँगे। App वापस खोलने पर यह फिर चालू होगा।":"Wake word बंद है। चालू करने के लिए ON दबाएँ।";}
+window.onWakeWordStarting=()=>setWakeState(true);
 window.onWakeWordStatus=active=>setWakeState(active);
 window.onWakeWordError=message=>{setWakeState(false);$("wakeStatus").textContent="Wake word error: "+message;addBubble("Wake word: "+message);};
 function startWake(){if(window.AndroidJarvis?.startHeyJarvis){AndroidJarvis.startHeyJarvis();}else addBubble("यह सुविधा Android ऐप में उपलब्ध है।");}

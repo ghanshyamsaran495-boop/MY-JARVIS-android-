@@ -1,21 +1,25 @@
-MY JARVIS Android APK - फोन से build करने का प्रोजेक्ट
+MY JARVIS Android APK — Version 1.2.9
 
-महत्वपूर्ण:
-- यह शुरुआती टेस्ट APK प्रोजेक्ट है, अंतिम/गारंटीड wake-word उत्पाद नहीं।
-- Wake Word: Hii Jarvis
-- स्क्रीन बंद होने पर भी foreground microphone service सुनना जारी रख सकती है; Android/फोन की battery restrictions असर डाल सकती हैं।
-- Wake Word चालू होने पर foreground notification दिखेगा; बंद करने के लिए notification का Stop बटन इस्तेमाल करें।
-- Android SpeechRecognizer आमतौर पर इंटरनेट/Google speech service पर निर्भर करता है; लगातार wake-word detection की विश्वसनीयता फोन/भाषा सेवा पर निर्भर है।
-- Android की बैटरी/माइक्रोफोन अनुमति और निर्माता की background restrictions असर डाल सकती हैं।
-- फिलहाल voice commands: YouTube, Google, समय, तारीख, volume up/down.
-- APK GitHub Actions से बनेगा; signing/release अभी configured नहीं है, यह debug APK है।
+इस version में:
+- Hindi + English voice command support.
+- Wake word: Hey Jarvis / Jarvis.
+- Wake word के बाद “Yes sir”, फिर अगला command सुना जाता है।
+- Screen ON रहते foreground microphone service काम करती है।
+- Screen OFF होते ही microphone, recognizer और service बंद होते हैं।
+- App unlock करके दोबारा foreground में लाने पर पहले से enabled wake word फिर शुरू होता है।
+- Accessibility Service का उपयोग नहीं होता।
+- छह app themes: JARVIS Dark, Ocean Blue, Neon Purple, Matrix Green, Crimson Red, Light Mode.
+- Signed release APK GitHub Actions से बनता है और APK signature तथा package/version metadata verify किए जाते हैं।
 
-फोन से इस्तेमाल:
-1. GitHub repository में मौजूदा files के साथ इस ZIP की पूरी files upload/replace करें।
-2. .github/workflows/build-apk.yml सहित folders upload हों, यह सुनिश्चित करें।
-3. GitHub में Actions tab खोलें।
-4. Build MY JARVIS APK workflow चुनें और Run workflow दबाएँ (या main पर push के बाद build चलेगा)।
-5. सफल run में Artifacts से MY-JARVIS-debug-apk डाउनलोड करें।
-6. ZIP खोलकर app-debug.apk install करें।
+महत्वपूर्ण सीमाएँ:
+- Android की microphone foreground-service अनुमति और while-in-use restrictions लागू होती हैं। Wake word को ऐप के खुले/foreground होने पर ON करें।
+- Screen OFF के दौरान listening नहीं होगी। Unlock के बाद ऐप को foreground में लाएँ; पहले से ON था तो wake word फिर शुरू होगा।
+- SpeechRecognizer का audio processing Android के चुने हुए speech provider पर निर्भर करता है; कुछ providers को internet चाहिए।
+- फोन निर्माता की battery/background restrictions listening की स्थिरता को प्रभावित कर सकती हैं।
+- Successful CI build, phone पर वास्तविक microphone/device test का विकल्प नहीं है।
 
-ध्यान दें: इस प्रोजेक्ट को मौजूदा PWA repository में merge करते समय GitHub root में settings.gradle, build.gradle, gradle.properties और app/ folder होने चाहिए।
+Build:
+- GitHub Actions: Build JARVIS AI Signed Release APK
+- Release artifact: MY-JARVIS-1.2.9-RELEASE-APK
+- Package: com.jarvisai.assistant
+- Version: 1.2.9 (versionCode 30)

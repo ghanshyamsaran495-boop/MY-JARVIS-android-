@@ -25,10 +25,16 @@ class WakeWordService : Service() {
     private var commandMode = false
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
-    private var wakeLock: PowerManager.WakeLock? = null
     private val acknowledgementReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_ACK_COMPLETE) completeAcknowledgement()
+        }
+    }
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                stopServiceCleanly()
+            }
         }
     }
     private val restart = Runnable { listen() }
@@ -55,8 +61,10 @@ class WakeWordService : Service() {
         val ackFilter = IntentFilter(ACTION_ACK_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(acknowledgementReceiver, ackFilter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(acknowledgementReceiver, ackFilter)
+            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -70,13 +78,18 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            stopServiceCleanly()
+            return START_NOT_STICKY
+        }
+
+        if (!isScreenInteractive()) {
             stopServiceCleanly()
             return START_NOT_STICKY
         }
 
         showForegroundNotification()
-
-        acquireWakeLock()
+        emit("STARTING", "")
         if (intent?.action == ACTION_ACK_COMPLETE) {
             completeAcknowledgement()
             return START_STICKY
@@ -88,25 +101,9 @@ class WakeWordService : Service() {
         return START_STICKY
     }
 
-    private fun acquireWakeLock() {
-        try {
-            if (wakeLock == null) {
-                val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:WakeWord")
-                wakeLock?.setReferenceCounted(false)
-            }
-            if (wakeLock?.isHeld != true) wakeLock?.acquire()
-        } catch (_: Exception) {
-            emit("ERROR", "Background CPU lock उपलब्ध नहीं है; screen off पर listening रुक सकती है।")
-        }
-    }
-
-    private fun releaseWakeLock() {
-        try {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-        } catch (_: Exception) {
-        }
-        wakeLock = null
+    private fun isScreenInteractive(): Boolean {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return powerManager.isInteractive
     }
 
     private fun completeAcknowledgement() {
@@ -138,7 +135,7 @@ class WakeWordService : Service() {
         val notification = builder
             .setContentTitle("MY JARVIS सक्रिय")
             .setContentText(
-                if (commandMode) "कमांड बोलिए..." else "Hey Jarvis सुन रहा है। बंद करने के लिए Stop दबाएँ"
+                if (commandMode) "कमांड बोलिए..." else "Hey Jarvis सुन रहा है। Screen OFF पर mic बंद होगा।"
             )
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .addAction(android.R.drawable.ic_media_pause, "Stop microphone", stopIntent)
@@ -157,7 +154,6 @@ class WakeWordService : Service() {
         commandMode = false
         awaitingAcknowledgement = false
         destroyRecognizer()
-        releaseWakeLock()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -185,6 +181,7 @@ class WakeWordService : Service() {
         if (awaitingAcknowledgement) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             emit("ERROR", "इस फोन में Speech Recognition उपलब्ध नहीं है")
+            getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
             stopServiceCleanly()
             return
         }
@@ -306,6 +303,7 @@ class WakeWordService : Service() {
         destroyRecognizer()
         releaseWakeLock()
         try { unregisterReceiver(acknowledgementReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}
         emit("STOPPED", "")
         super.onDestroy()
     }

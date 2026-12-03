@@ -17,6 +17,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -65,6 +66,7 @@ class MainActivity : Activity() {
             val spoken = intent?.getStringExtra("text") ?: ""
             if (!::webView.isInitialized) return
             when (type) {
+                "STARTING" -> webView.evaluateJavascript("window.onWakeWordStarting && window.onWakeWordStarting()", null)
                 "WAKE" -> webView.evaluateJavascript("window.onWakeWordDetected && window.onWakeWordDetected()", null)
                 "COMMAND" -> webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote(spoken) + ")", null)
                 "ERROR" -> webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(spoken) + ")", null)
@@ -241,11 +243,15 @@ class MainActivity : Activity() {
 
     private fun startWakeServiceNow() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!powerManager.isInteractive) return
+        getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
         val serviceIntent = Intent(this, WakeWordService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
         } catch (_: Exception) {
+            getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
             if (::webView.isInitialized) {
                 webView.evaluateJavascript("window.onWakeWordError && window.onWakeWordError('Wake Word service शुरू नहीं हो पाई।')", null)
             }
@@ -315,6 +321,14 @@ class MainActivity : Activity() {
             } else {
                 cb.onReceiveValue(null)
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val wakeEnabled = getSharedPreferences("jarvis_wake", MODE_PRIVATE).getBoolean("enabled", false)
+        if (wakeEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startWakeServiceNow()
         }
     }
 
@@ -427,7 +441,9 @@ class MainActivity : Activity() {
         fun stopWakeWordService() {
             runOnUiThread {
                 startWakeAfterPermission = false
-                stopService(Intent(this@MainActivity, WakeWordService::class.java))
+                getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+                val stopIntent = Intent(this@MainActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP)
+                startService(stopIntent)
             }
         }
 
