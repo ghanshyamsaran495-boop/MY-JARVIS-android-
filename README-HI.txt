@@ -3,8 +3,8 @@ MY JARVIS Android APK - फोन से build करने का प्रो�
 महत्वपूर्ण:
 - यह शुरुआती टेस्ट APK प्रोजेक्ट है, अंतिम/गारंटीड wake-word उत्पाद नहीं।
 - Wake Word: Hii Jarvis
-- स्क्रीन बंद होने पर ACTION_SCREEN_OFF मिलने पर माइक्रोफोन सेवा बंद हो जाती है।
-- स्क्रीन चालू रहते हुए दूसरे ऐप में सेवा चलाने के लिए नोटिफिकेशन दिखेगा।
+- स्क्रीन बंद होने पर भी foreground microphone service सुनना जारी रख सकती है; Android/फोन की battery restrictions असर डाल सकती हैं।
+- Wake Word चालू होने पर foreground notification दिखेगा; बंद करने के लिए notification का Stop बटन इस्तेमाल करें।
 - Android SpeechRecognizer आमतौर पर इंटरनेट/Google speech service पर निर्भर करता है; लगातार wake-word detection की विश्वसनीयता फोन/भाषा सेवा पर निर्भर है।
 - Android की बैटरी/माइक्रोफोन अनुमति और निर्माता की background restrictions असर डाल सकती हैं।
 - फिलहाल voice commands: YouTube, Google, समय, तारीख, volume up/down.
