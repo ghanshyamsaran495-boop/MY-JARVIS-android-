@@ -5,14 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -22,6 +25,12 @@ class WakeWordService : Service() {
     private var commandMode = false
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val acknowledgementReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_ACK_COMPLETE) completeAcknowledgement()
+        }
+    }
     private val restart = Runnable { listen() }
 
     private val acknowledgementTimeout = Runnable {
@@ -43,6 +52,12 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val ackFilter = IntentFilter(ACTION_ACK_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(acknowledgementReceiver, ackFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(acknowledgementReceiver, ackFilter)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL,
@@ -61,16 +76,9 @@ class WakeWordService : Service() {
 
         showForegroundNotification()
 
+        acquireWakeLock()
         if (intent?.action == ACTION_ACK_COMPLETE) {
-            awaitingAcknowledgement = false
-            commandMode = true
-            handler.removeCallbacks(acknowledgementTimeout)
-            handler.removeCallbacks(restart)
-            handler.removeCallbacks(commandTimeout)
-            destroyRecognizer()
-            // Acknowledgement ("Yes / जी") पूरा होने के बाद कमांड सुनें
-            handler.postDelayed(restart, 850)
-            handler.postDelayed(commandTimeout, COMMAND_TIMEOUT_MS)
+            completeAcknowledgement()
             return START_STICKY
         }
 
@@ -78,6 +86,40 @@ class WakeWordService : Service() {
             scheduleRestart(150)
         }
         return START_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock == null) {
+                val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:WakeWord")
+                wakeLock?.setReferenceCounted(false)
+            }
+            if (wakeLock?.isHeld != true) wakeLock?.acquire()
+        } catch (_: Exception) {
+            emit("ERROR", "Background CPU lock उपलब्ध नहीं है; screen off पर listening रुक सकती है।")
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
+    }
+
+    private fun completeAcknowledgement() {
+        if (!awaitingAcknowledgement) return
+        awaitingAcknowledgement = false
+        commandMode = true
+        handler.removeCallbacks(acknowledgementTimeout)
+        handler.removeCallbacks(restart)
+        handler.removeCallbacks(commandTimeout)
+        destroyRecognizer()
+        showForegroundNotification()
+        handler.postDelayed(restart, 850)
+        handler.postDelayed(commandTimeout, COMMAND_TIMEOUT_MS)
     }
 
     private fun showForegroundNotification() {
@@ -115,6 +157,7 @@ class WakeWordService : Service() {
         commandMode = false
         awaitingAcknowledgement = false
         destroyRecognizer()
+        releaseWakeLock()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -257,7 +300,12 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
-        stopServiceCleanly()
+        handler.removeCallbacksAndMessages(null)
+        commandMode = false
+        awaitingAcknowledgement = false
+        destroyRecognizer()
+        releaseWakeLock()
+        try { unregisterReceiver(acknowledgementReceiver) } catch (_: Exception) {}
         emit("STOPPED", "")
         super.onDestroy()
     }
