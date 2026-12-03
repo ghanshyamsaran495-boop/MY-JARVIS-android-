@@ -301,7 +301,6 @@ class WakeWordService : Service() {
         commandMode = false
         awaitingAcknowledgement = false
         destroyRecognizer()
-        releaseWakeLock()
         try { unregisterReceiver(acknowledgementReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}
         emit("STOPPED", "")
