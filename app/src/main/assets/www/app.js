@@ -8,7 +8,7 @@ if($("elevenKey"))$("elevenKey").value=elevenKey;
 let elevenRequestCounter=0;const elevenSpeakPending=new Map();
 function handleElevenAuthError(message){
  const value=String(message||"");
- if(!/HTTP\\s*401|invalid_api_key|unauthorized/i.test(value))return false;
+ if(!/HTTP\s*401|invalid_api_key|unauthorized/i.test(value))return false;
  if($("elevenVoice"))$("elevenVoice").value="";
  localStorage.removeItem("jarvis_eleven_voice");
  addBubble("ElevenLabs API Key अमान्य है। अभी फोन की Default Voice इस्तेमाल होगी। सही API Key मिलने पर Settings में बदलें।");
