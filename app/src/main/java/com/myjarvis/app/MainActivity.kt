@@ -430,6 +430,35 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun getSecureSecret(name: String): String = SecureSecrets.get(this@MainActivity, name).orEmpty()
+
+        @JavascriptInterface
+        fun setSecureSecret(name: String, value: String): Boolean = SecureSecrets.set(this@MainActivity, name, value)
+
+        @JavascriptInterface
+        fun deleteSecureSecret(name: String): Boolean = SecureSecrets.delete(this@MainActivity, name)
+
+        @JavascriptInterface
+        fun openExternal(url: String): Boolean {
+            return try {
+                val uri = Uri.parse(url)
+                if (uri.scheme != "https" && uri.scheme != "http") return false
+                startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
+        fun stopElevenLabs() {
+            runOnUiThread {
+                elevenPlaybackGeneration.incrementAndGet()
+                try { elevenPlayer?.stop() } catch (_: Exception) {}
+                try { elevenPlayer?.release() } catch (_: Exception) {}
+                elevenPlayer = null
+            }
+        }
+
+        @JavascriptInterface
         fun executeCommand(rawCommand: String): Boolean {
             val cmd = rawCommand.lowercase().trim()
             if (cmd.isBlank()) return false
@@ -592,7 +621,10 @@ class MainActivity : Activity() {
                 val locale = Locale.forLanguageTag(outputLanguage)
                 val result = textToSpeech?.setLanguage(locale) ?: TextToSpeech.ERROR
                 if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED || result == TextToSpeech.ERROR) return false
-                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("voice_language", outputLanguage).apply()
+                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit()
+                    .putString("voice_language", outputLanguage)
+                    .putString("recognition_language", language)
+                    .apply()
                 true
             } catch (_: Exception) {
                 false
