@@ -3,9 +3,10 @@ package com.myjarvis.app
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
@@ -13,25 +14,27 @@ import android.content.pm.ShortcutManager
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaPlayer
-import android.util.Base64
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.provider.Settings
-import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Base64
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
 import android.webkit.ValueCallback
-import android.webkit.WebChromeClient.FileChooserParams
-import android.net.Uri
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -39,25 +42,27 @@ class MainActivity : Activity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7416
     private var textToSpeech: TextToSpeech? = null
-    @Volatile private var ttsReady = false
+
+    @Volatile
+    private var ttsReady = false
     private var pendingPhoneSpeech: Pair<String, String>? = null
-    @Volatile private var pendingWakeAcknowledgement = false
+
+    @Volatile
+    private var pendingWakeAcknowledgement = false
     private var elevenPlayer: MediaPlayer? = null
-    private val elevenPlaybackGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    private val voiceRequestCode = 7412
-    private val wakePermissionCode = 7414
-    private val voiceInputPermissionCode = 7415
-    private var pendingVoiceLanguage = "hi-IN"
+    private val elevenPlaybackGeneration = AtomicInteger(0)
+
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val type = intent?.getStringExtra("type")
             val spoken = intent?.getStringExtra("text") ?: ""
+            if (!::webView.isInitialized) return
             when (type) {
                 "WAKE" -> webView.evaluateJavascript("window.onWakeWordDetected && window.onWakeWordDetected()", null)
                 "COMMAND" -> webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote(spoken) + ")", null)
                 "ERROR" -> webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(spoken) + ")", null)
-                "LISTENING" -> webView.evaluateJavascript("window.onWakeWordStatus(true)", null)
-                "STOPPED" -> webView.evaluateJavascript("window.onWakeWordStatus(false)", null)
+                "LISTENING" -> webView.evaluateJavascript("window.onWakeWordStatus && window.onWakeWordStatus(true)", null)
+                "STOPPED" -> webView.evaluateJavascript("window.onWakeWordStatus && window.onWakeWordStatus(false)", null)
             }
         }
     }
@@ -65,6 +70,7 @@ class MainActivity : Activity() {
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         textToSpeech = TextToSpeech(this) { status ->
             runOnUiThread {
                 ttsReady = status == TextToSpeech.SUCCESS
@@ -73,29 +79,54 @@ class MainActivity : Activity() {
                     val language = Locale.forLanguageTag(prefs.getString("voice_language", "hi-IN") ?: "hi-IN")
                     val engine = textToSpeech
                     if (engine != null) {
-                        val languageResult = engine.setLanguage(language)
+                        engine.setLanguage(language)
                         val savedName = prefs.getString("voice_name", null)
-                        val savedVoice = engine.voices?.firstOrNull { it.name == savedName && it.locale.language == language.language }
+                        val savedVoice = engine.voices?.firstOrNull {
+                            it.name == savedName && it.locale.language == language.language
+                        }
                         if (savedVoice != null) engine.voice = savedVoice
+
                         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {}
                             override fun onDone(utteranceId: String?) {
-                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { webView.evaluateJavascript("AndroidJarvis.wakeAcknowledgementFinished()", null) }
+                                if (utteranceId == "jarvis_wake_yes") {
+                                    runOnUiThread {
+                                        notifyWakeAckComplete()
+                                        if (::webView.isInitialized) {
+                                            webView.evaluateJavascript("window.onWakeAckFinished && window.onWakeAckFinished()", null)
+                                        }
+                                    }
+                                }
                             }
+
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
-                                if (utteranceId == "jarvis_wake_yes") runOnUiThread { webView.evaluateJavascript("AndroidJarvis.wakeAcknowledgementFinished()", null) }
+                                if (utteranceId == "jarvis_wake_yes") {
+                                    runOnUiThread {
+                                        notifyWakeAckComplete()
+                                        if (::webView.isInitialized) {
+                                            webView.evaluateJavascript("window.onWakeAckFinished && window.onWakeAckFinished()", null)
+                                        }
+                                    }
+                                }
                             }
                         })
+
                         val queued = pendingPhoneSpeech
                         pendingPhoneSpeech = null
                         if (queued != null) speakWithPhoneTts(queued.first, queued.second)
-                        if (pendingWakeAcknowledgement) webView.evaluateJavascript("AndroidJarvis.speakWakeAcknowledgement()", null)
+                        if (pendingWakeAcknowledgement && ::webView.isInitialized) {
+                            pendingWakeAcknowledgement = false
+                            webView.evaluateJavascript("window.speakWakeAcknowledgement && window.speakWakeAcknowledgement()", null)
+                        }
                     }
                 }
-                if (::webView.isInitialized) webView.evaluateJavascript("window.onPhoneTtsReady && window.onPhoneTtsReady($ttsReady)", null)
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript("window.onPhoneTtsReady && window.onPhoneTtsReady($ttsReady)", null)
+                }
             }
         }
+
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
@@ -106,32 +137,33 @@ class MainActivity : Activity() {
         webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.settings.setSupportMultipleWindows(false)
+
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                 val uri = request.url
-                val localAsset = uri.scheme == "file" &&
-                    (uri.path?.startsWith("/android_asset/www/") == true)
+                val localAsset = uri.scheme == "file" && (uri.path?.startsWith("/android_asset/www/") == true)
                 if (localAsset) return false
 
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    } catch (_: ActivityNotFoundException) { }
+                        startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: ActivityNotFoundException) {
+                    }
                 }
                 return true
             }
 
             @Suppress("DEPRECATION")
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                val uri = android.net.Uri.parse(url)
-                val localAsset = uri.scheme == "file" &&
-                    (uri.path?.startsWith("/android_asset/www/") == true)
+                val uri = Uri.parse(url)
+                val localAsset = uri.scheme == "file" && (uri.path?.startsWith("/android_asset/www/") == true)
                 if (localAsset) return false
 
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    } catch (_: ActivityNotFoundException) { }
+                        startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: ActivityNotFoundException) {
+                    }
                 }
                 return true
             }
@@ -144,6 +176,7 @@ class MainActivity : Activity() {
                 handler.cancel()
             }
         }
+
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView,
@@ -153,8 +186,6 @@ class MainActivity : Activity() {
                 this@MainActivity.fileChooserCallback?.onReceiveValue(null)
                 this@MainActivity.fileChooserCallback = filePathCallback
                 return try {
-                    // Use Android's system document picker; this is more reliable on MIUI/POCO
-                    // than relying on the WebView provider's chooser intent.
                     val openDocument = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "image/*"
@@ -164,7 +195,6 @@ class MainActivity : Activity() {
                     try {
                         startActivityForResult(openDocument, fileChooserRequestCode)
                     } catch (_: ActivityNotFoundException) {
-                        // Older gallery providers may not expose ACTION_OPEN_DOCUMENT.
                         val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "image/*"
@@ -184,11 +214,17 @@ class MainActivity : Activity() {
                 }
             }
         }
+
         webView.addJavascriptInterface(JarvisBridge(), "AndroidJarvis")
         setContentView(webView)
+
         val wakeFilter = IntentFilter(WakeWordService.EVENT)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeReceiver, wakeFilter, Context.RECEIVER_NOT_EXPORTED)
-        else registerReceiver(wakeReceiver, wakeFilter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(wakeReceiver, wakeFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(wakeReceiver, wakeFilter)
+        }
+
         if (savedInstanceState == null) {
             webView.loadUrl("file:///android_asset/www/index.html")
         } else {
@@ -196,7 +232,141 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun notifyWakeAckComplete() {
+        val ackIntent = Intent(this, WakeWordService::class.java).apply {
+            action = WakeWordService.ACTION_ACK_COMPLETE
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(ackIntent)
+        } else {
+            startService(ackIntent)
+        }
+    }
+
+    private fun speakWithPhoneTts(text: String, language: String) {
+        val engine = textToSpeech ?: return
+        if (!ttsReady) {
+            pendingPhoneSpeech = text to language
+            return
+        }
+        val locale = Locale.forLanguageTag(if (language.isBlank() || language == "auto") "hi-IN" else language)
+        engine.language = locale
+        val params = Bundle().apply {
+            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "jarvis_wake_yes")
+        }
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "jarvis_wake_yes")
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileChooserRequestCode) {
+            val cb = fileChooserCallback
+            fileChooserCallback = null
+            if (cb == null) return
+            if (resultCode == RESULT_OK && data != null) {
+                val clipData = data.clipData
+                val uri = data.data
+                val uris = when {
+                    uri != null -> arrayOf(uri)
+                    clipData != null && clipData.itemCount > 0 -> arrayOf(clipData.getItemAt(0).uri)
+                    else -> emptyArray()
+                }
+                cb.onReceiveValue(uris)
+            } else {
+                cb.onReceiveValue(null)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(wakeReceiver)
+        } catch (_: Exception) {
+        }
+        elevenPlaybackGeneration.incrementAndGet()
+        try {
+            elevenPlayer?.stop()
+            elevenPlayer?.release()
+        } catch (_: Exception) {
+        }
+        elevenPlayer = null
+        try {
+            textToSpeech?.stop()
+            textToSpeech?.shutdown()
+        } catch (_: Exception) {
+        }
+        textToSpeech = null
+        if (::webView.isInitialized) {
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
     inner class JarvisBridge {
+        @JavascriptInterface
+        fun wakeAcknowledgementFinished() {
+            runOnUiThread { notifyWakeAckComplete() }
+        }
+
+        @JavascriptInterface
+        fun executeCommand(rawCommand: String): Boolean {
+            val cmd = rawCommand.lowercase().trim()
+            if (cmd.isBlank()) return false
+
+            runOnUiThread {
+                try {
+                    when {
+                        cmd.contains("youtube") || cmd.contains("यूट्यूब") ->
+                            openAppOrUrl("com.google.android.youtube", "https://www.youtube.com")
+                        cmd.contains("whatsapp") || cmd.contains("व्हाट्सएप") ->
+                            openAppOrUrl("com.whatsapp", null)
+                        cmd.contains("instagram") || cmd.contains("इंस्टाग्राम") ->
+                            openAppOrUrl("com.instagram.android", "https://www.instagram.com")
+                        cmd.contains("chrome") || cmd.contains("क्रोम") ->
+                            openAppOrUrl("com.android.chrome", "https://www.google.com")
+                        cmd.contains("maps") || cmd.contains("मैप") || cmd.contains("नक्शा") ->
+                            openAppOrUrl("com.google.android.apps.maps", "https://maps.google.com")
+                        cmd.contains("wifi") || cmd.contains("वाइफाई") ->
+                            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        cmd.contains("bluetooth") || cmd.contains("ब्लूटूथ") ->
+                            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        cmd.contains("settings") || cmd.contains("सेटिंग") ->
+                            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        cmd.contains("alarm") || cmd.contains("अलार्म") ->
+                            startActivity(Intent(AlarmClock.ACTION_SET_ALARM).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        cmd.startsWith("open ") || cmd.startsWith("खोलो ") -> {
+                            val query = cmd.removePrefix("open ").removePrefix("खोलो ").trim()
+                            if (query.isNotEmpty()) {
+                                val uri = Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))
+                                startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }
+                    }
+                } catch (_: ActivityNotFoundException) {
+                } catch (_: Exception) {
+                }
+            }
+            return true
+        }
+
+        private fun openAppOrUrl(targetPackage: String, fallbackUrl: String?) {
+            try {
+                val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(launchIntent)
+                    return
+                }
+            } catch (_: Exception) {
+            }
+            if (!fallbackUrl.isNullOrBlank()) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: ActivityNotFoundException) {
+                }
+            }
+        }
+
         @JavascriptInterface
         fun addHomeScreenShortcut(imageDataUrl: String) {
             runOnUiThread {
@@ -231,28 +401,29 @@ class MainActivity : Activity() {
             }
         }
 
-
         @JavascriptInterface
         fun setLauncherIcon(choice: String): Boolean {
             val aliases = mapOf(
-                "default" to "com.jarvisai.assistant.LauncherDefault",
-                "blue" to "com.jarvisai.assistant.LauncherBlue",
-                "purple" to "com.jarvisai.assistant.LauncherPurple"
+                "default" to "$packageName.LauncherDefault",
+                "blue" to "$packageName.LauncherBlue",
+                "purple" to "$packageName.LauncherPurple"
             )
             val selected = aliases[choice] ?: return false
             return try {
                 val flags = PackageManager.DONT_KILL_APP
-                val selectedComponent = android.content.ComponentName(this@MainActivity, selected)
+                val selectedComponent = ComponentName(this@MainActivity, selected)
                 packageManager.setComponentEnabledSetting(selectedComponent, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
                 aliases.filterKeys { it != choice }.values.forEach { name ->
                     packageManager.setComponentEnabledSetting(
-                        android.content.ComponentName(this@MainActivity, name),
+                        ComponentName(this@MainActivity, name),
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                         flags
                     )
                 }
                 true
-            } catch (_: Exception) { false }
+            } catch (_: Exception) {
+                false
+            }
         }
 
         @JavascriptInterface
@@ -287,7 +458,9 @@ class MainActivity : Activity() {
                     prefs.edit().putString("voice_name", name).apply()
                 }
                 true
-            } catch (_: Exception) { false }
+            } catch (_: Exception) {
+                false
+            }
         }
 
         @JavascriptInterface
@@ -300,7 +473,9 @@ class MainActivity : Activity() {
                 if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED || result == TextToSpeech.ERROR) return false
                 getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("voice_language", outputLanguage).apply()
                 true
-            } catch (_: Exception) { false }
+            } catch (_: Exception) {
+                false
+            }
         }
 
         @JavascriptInterface
@@ -317,7 +492,9 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun stopSpeech() { runOnUiThread { textToSpeech?.stop() } }
+        fun stopSpeech() {
+            runOnUiThread { textToSpeech?.stop() }
+        }
 
         @JavascriptInterface
         fun getElevenVoices(apiKey: String, callbackId: String) {
@@ -327,18 +504,27 @@ class MainActivity : Activity() {
                     connection.requestMethod = "GET"
                     connection.connectTimeout = 10000
                     connection.readTimeout = 15000
-                    connection.setRequestProperty("xi-api-key", apiKey)
+                    connection.setRequestProperty("xi-api-key", apiKey.trim())
                     val code = connection.responseCode
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                     val body = stream.bufferedReader().use { it.readText() }
                     connection.disconnect()
-                    if (code !in 200..299) throw Exception("HTTP $code: " + (JSONObject(body).optString("detail").ifBlank { body.take(180) }))
+                    if (code !in 200..299) {
+                        throw Exception("HTTP $code: " + (JSONObject(body).optString("detail").ifBlank { body.take(180) }))
+                    }
                     body
                 } catch (e: Exception) {
                     JSONObject().put("error", e.message ?: "नेटवर्क समस्या").toString()
                 }
                 val payload = JSONObject.quote(result)
-                runOnUiThread { webView.evaluateJavascript("window.onElevenVoicesLoaded && window.onElevenVoicesLoaded(" + JSONObject.quote(callbackId) + "," + payload + ")", null) }
+                runOnUiThread {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript(
+                            "window.onElevenVoicesLoaded && window.onElevenVoicesLoaded(" + JSONObject.quote(callbackId) + "," + payload + ")",
+                            null
+                        )
+                    }
+                }
             }
         }
 
@@ -346,21 +532,24 @@ class MainActivity : Activity() {
         fun speakElevenLabs(apiKey: String, voiceId: String, text: String, callbackId: String) {
             val requestGeneration = elevenPlaybackGeneration.incrementAndGet()
             thread {
-                val audioFile = java.io.File(cacheDir, "jarvis_eleven_" + System.currentTimeMillis() + ".mp3")
+                val audioFile = File(cacheDir, "jarvis_eleven_" + System.currentTimeMillis() + ".mp3")
                 try {
-                    val connection = URL("https://api.elevenlabs.io/v1/text-to-speech/" + java.net.URLEncoder.encode(voiceId, "UTF-8")).openConnection() as HttpURLConnection
+                    val connection = URL(
+                        "https://api.elevenlabs.io/v1/text-to-speech/" + URLEncoder.encode(voiceId, "UTF-8")
+                    ).openConnection() as HttpURLConnection
                     connection.requestMethod = "POST"
                     connection.connectTimeout = 10000
                     connection.readTimeout = 30000
                     connection.doOutput = true
-                    connection.setRequestProperty("xi-api-key", apiKey)
-                    connection.setRequestProperty("Content-Type", "application/json")
                     connection.setRequestProperty("xi-api-key", apiKey.trim())
                     connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     connection.setRequestProperty("Accept", "audio/mpeg")
                     connection.setRequestProperty("Accept-Encoding", "identity")
-                    val body = JSONObject().put("text", text.trim()).put("model_id", "eleven_multilingual_v2")
-                        .put("voice_settings", JSONObject().put("stability", 0.5).put("similarity_boost", 0.75)).toString()
+                    val body = JSONObject()
+                        .put("text", text.trim())
+                        .put("model_id", "eleven_multilingual_v2")
+                        .put("voice_settings", JSONObject().put("stability", 0.5).put("similarity_boost", 0.75))
+                        .toString()
                     connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
                     if (code !in 200..299) {
@@ -370,346 +559,73 @@ class MainActivity : Activity() {
                             json?.optString("message")?.takeIf { it.isNotBlank() }
                                 ?: json?.optString("code")?.takeIf { it.isNotBlank() }
                                 ?: error.take(220)
-                        } catch (_: Exception) { error.take(220) }
+                        } catch (_: Exception) {
+                            error.take(220)
+                        }
                         throw Exception("ElevenLabs HTTP $code: $detail")
                     }
-                    connection.inputStream.use { input -> audioFile.outputStream().use { output -> input.copyTo(output) } }
+                    connection.inputStream.use { input ->
+                        audioFile.outputStream().use { output -> input.copyTo(output) }
+                    }
                     connection.disconnect()
                     runOnUiThread {
-                        if (elevenPlaybackGeneration.get() != requestGeneration) { audioFile.delete(); return@runOnUiThread }
+                        if (elevenPlaybackGeneration.get() != requestGeneration) {
+                            audioFile.delete()
+                            return@runOnUiThread
+                        }
                         try {
-                            elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
+                            elevenPlayer?.let {
+                                try { it.stop() } catch (_: Exception) {}
+                                it.release()
+                            }
                             val player = MediaPlayer()
                             elevenPlayer = player
-                            player.setAudioAttributes(
-                                android.media.AudioAttributes.Builder()
-                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                                    .build()
-                            )
                             player.setDataSource(audioFile.absolutePath)
                             player.setOnPreparedListener {
-                                try {
-                                    it.start()
-                                    webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",true,'')", null)
-                                } catch (e: Exception) {
-                                    try { it.release() } catch (_: Exception) {}
-                                    if (elevenPlayer === it) elevenPlayer = null
-                                    audioFile.delete()
-                                    webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "Audio start failed") + ")", null)
+                                it.start()
+                                if (::webView.isInitialized) {
+                                    webView.evaluateJavascript(
+                                        "window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",true,'')",
+                                        null
+                                    )
                                 }
                             }
-                            player.setOnCompletionListener { it.release(); if (elevenPlayer === it) elevenPlayer = null; audioFile.delete() }
+                            player.setOnCompletionListener {
+                                it.release()
+                                if (elevenPlayer === it) elevenPlayer = null
+                                audioFile.delete()
+                            }
                             player.setOnErrorListener { p, _, _ ->
                                 p.release()
                                 if (elevenPlayer === p) elevenPlayer = null
                                 audioFile.delete()
-                                webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false,'Audio playback failed')", null)
                                 true
                             }
                             player.prepareAsync()
                         } catch (e: Exception) {
                             audioFile.delete()
-                            webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "Audio playback failed") + ")", null)
+                            if (::webView.isInitialized) {
+                                webView.evaluateJavascript(
+                                    "window.onElevenSpeakResult && window.onElevenSpeakResult(" +
+                                        JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "ऑडियो चलाने में त्रुटि") + ")",
+                                    null
+                                )
+                            }
                         }
                     }
                 } catch (e: Exception) {
                     audioFile.delete()
-                    runOnUiThread { if (elevenPlaybackGeneration.get() == requestGeneration) webView.evaluateJavascript("window.onElevenSpeakResult && window.onElevenSpeakResult(" + JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "ElevenLabs request failed") + ")", null) }
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun stopElevenLabs() {
-            elevenPlaybackGeneration.incrementAndGet()
-            runOnUiThread {
-                elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
-                elevenPlayer = null
-            }
-        }
-
-        @JavascriptInterface
-        fun startHeyJarvis() {
-            runOnUiThread {
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionCode)
-                } else if (startWakeWordService()) { webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
-            }
-        }
-
-        @JavascriptInterface
-        fun speakWakeAcknowledgement() {
-            pendingWakeAcknowledgement = true
-            runOnUiThread {
-                if (ttsReady) speakWakeAcknowledgementNow()
-                else webView.evaluateJavascript("window.onWakeWordError('फोन की आवाज़ अभी तैयार नहीं है')", null)
-            }
-        }
-
-        private fun speakWakeAcknowledgementNow() {
-            pendingWakeAcknowledgement = false
-            val engine = textToSpeech
-            if (engine == null || !ttsReady) {
-                wakeAcknowledgementFinished()
-                return
-            }
-            try {
-                val languageResult = engine.setLanguage(Locale.forLanguageTag("en-IN"))
-                if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.setLanguage(Locale.forLanguageTag("hi-IN"))
-                }
-                val result = engine.speak("Yes sir.", TextToSpeech.QUEUE_FLUSH, null, "jarvis_wake_yes")
-                if (result == TextToSpeech.ERROR) wakeAcknowledgementFinished()
-            } catch (_: Exception) {
-                wakeAcknowledgementFinished()
-            }
-        }
-
-        @JavascriptInterface
-        fun wakeAcknowledgementFinished() {
-            try {
-                val intent = Intent(this@MainActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_ACK_COMPLETE)
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-            } catch (e: Exception) {
-                runOnUiThread { webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(e.message ?: "कमांड सुनना शुरू नहीं हो पाया") + ")", null) }
-            }
-        }
-
-        @JavascriptInterface
-        fun stopHeyJarvis() {
-            stopService(Intent(this@MainActivity, WakeWordService::class.java))
-            runOnUiThread { webView.evaluateJavascript("window.onWakeWordStatus(false)", null) }
-        }
-
-        @JavascriptInterface
-        fun getSecureSecret(name: String): String = SecureSecrets.get(this@MainActivity, name) ?: ""
-
-        @JavascriptInterface
-        fun setSecureSecret(name: String, value: String): Boolean = SecureSecrets.set(this@MainActivity, name, value)
-
-        @JavascriptInterface
-        fun deleteSecureSecret(name: String): Boolean = SecureSecrets.delete(this@MainActivity, name)
-
-        @JavascriptInterface
-        fun askGemini(apiKey: String, prompt: String, callbackId: String) {
-            thread {
-                val result = try {
-                    val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
-                    val connection = endpoint.openConnection() as HttpURLConnection
-                    connection.requestMethod = "POST"
-                    connection.connectTimeout = 8000
-                    connection.readTimeout = 15000
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    connection.setRequestProperty("x-goog-api-key", apiKey)
-                    val body = JSONObject().apply {
-                        put("systemInstruction", JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", "तुम MY JARVIS नाम के मददगार हिंदी-अंग्रेज़ी मोबाइल सहायक हो। जवाब सरल, सुरक्षित और संक्षिप्त दो। फोन के ऐसे काम करने का दावा मत करो जिन्हें वास्तव में execute नहीं किया गया।"))))
-                        put("contents", org.json.JSONArray().put(JSONObject().put("role", "user").put("parts", org.json.JSONArray().put(JSONObject().put("text", prompt)))))
-                        put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 450))
-                    }
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val code = connection.responseCode
-                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                    val response = stream.bufferedReader().use { it.readText() }
-                    connection.disconnect()
-                    val json = JSONObject(response)
-                    if (code !in 200..299) throw Exception(json.optJSONObject("error")?.optString("message") ?: "HTTP $code")
-                    val parts = json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-                    val answer = StringBuilder()
-                    if (parts != null) for (i in 0 until parts.length()) answer.append(parts.optJSONObject(i)?.optString("text").orEmpty())
-                    if (answer.isEmpty()) "मुझे जवाब नहीं मिला।" else answer.toString()
-                } catch (e: Exception) {
-                    "ERROR: " + (e.message ?: "नेटवर्क समस्या")
-                }
-                val payload = JSONObject().put("id", callbackId).put("text", result).toString()
-                runOnUiThread { webView.evaluateJavascript("window.onNativeGeminiResponse($payload)", null) }
-            }
-        }
-
-        @JavascriptInterface
-        fun openExternal(url: String) {
-            runOnUiThread {
-                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                catch (_: ActivityNotFoundException) { }
-            }
-        }
-
-        @JavascriptInterface
-        fun launchApp(appId: String) {
-            val allowed = mapOf(
-                "whatsapp" to "com.whatsapp",
-                "instagram" to "com.instagram.android",
-                "facebook" to "com.facebook.katana",
-                "chrome" to "com.android.chrome",
-                "youtube" to "com.google.android.youtube",
-                "gmail" to "com.google.android.gm",
-                "maps" to "com.google.android.apps.maps",
-                "freefire" to "com.dts.freefireth",
-                "freefiremax" to "com.dts.freefiremax"
-            )
-            val packageName = allowed[appId] ?: return
-            runOnUiThread {
-                val launch = packageManager.getLaunchIntentForPackage(packageName)
-                if (launch != null) startActivity(launch)
-                else webView.evaluateJavascript("window.onNativeAppLaunchResult('यह ऐप फोन में इंस्टॉल नहीं है।')", null)
-            }
-        }
-
-        @JavascriptInterface
-        fun launchAppByName(requestedName: String) {
-            val wanted = requestedName.lowercase(Locale.ROOT)
-                .replace(Regex("^(jarvis\\s*)?(please\\s*)?(open|launch|start|खोलो|खोल|चलाओ|चालू करो)\\s*"), "")
-                .trim()
-            if (wanted.isBlank()) return
-            runOnUiThread {
-                try {
-                    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                    val matches = packageManager.queryIntentActivities(intent, 0)
-                    val match = matches.firstOrNull { info ->
-                        val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT)
-                        label == wanted || label.contains(wanted) || wanted.contains(label)
-                    }
-                    if (match != null) {
-                        val launch = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
-                        if (launch != null) startActivity(launch)
-                        else webView.evaluateJavascript("window.onNativeAppLaunchResult('इस ऐप को खोल नहीं पाया।')", null)
-                    } else {
-                        webView.evaluateJavascript("window.onNativeAppLaunchResult('यह ऐप नहीं मिला। ऐप का सही नाम बोलें।')", null)
-                    }
-                } catch (_: Exception) {
-                    webView.evaluateJavascript("window.onNativeAppLaunchResult('ऐप की सूची नहीं पढ़ पाया।')", null)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun startVoiceRecognition(language: String) {
-            runOnUiThread {
-                pendingVoiceLanguage = language
-                getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE).edit().putString("recognition_language", language).apply()
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), voiceInputPermissionCode)
-                } else {
-                    startNativeVoiceRecognition(language)
-                }
-            }
-        }
-    }
-
-    private fun startNativeVoiceRecognition(language: String) {
-        try {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (language == "auto") "hi-IN" else language)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (language == "auto") "hi-IN" else language)
-                if (language == "auto" && Build.VERSION.SDK_INT >= 34) {
-                    putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
-                    putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
-                }
-                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "MY JARVIS को अपना कमांड बोलें")
-            }
-            startActivityForResult(intent, voiceRequestCode)
-        } catch (_: ActivityNotFoundException) {
-            webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: इस फोन में voice recognition सेवा उपलब्ध नहीं है।')", null)
-        } catch (e: Exception) {
-            webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote("ERROR: " + (e.message ?: "voice recognition शुरू नहीं हुआ")) + ")", null)
-        }
-    }
-
-    private fun speakWithPhoneTts(text: String, language: String) {
-        val engine = textToSpeech ?: return
-        try {
-            val outputLanguage = if (language == "auto") "hi-IN" else language
-            val locale = Locale.forLanguageTag(outputLanguage)
-            val prefs = getSharedPreferences("jarvis_tts", Context.MODE_PRIVATE)
-            prefs.edit().putString("voice_language", outputLanguage).apply()
-            val languageResult = engine.setLanguage(locale)
-            val savedVoiceName = prefs.getString("voice_name", null)
-            val savedVoice = engine.voices?.firstOrNull { it.name == savedVoiceName && it.locale.language == locale.language }
-            if (savedVoice != null) engine.voice = savedVoice
-            if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('इस भाषा की फोन voice उपलब्ध नहीं है। Google Speech Services में भाषा डाउनलोड करें।')", null)
-                return
-            }
-            val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
-            if (result == TextToSpeech.ERROR) {
-                webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError('फोन की आवाज़ शुरू नहीं हो सकी।')", null)
-            }
-        } catch (e: Exception) {
-            webView.evaluateJavascript("window.onPhoneSpeakError && window.onPhoneSpeakError(" + JSONObject.quote(e.message ?: "फोन की आवाज़ में समस्या") + ")", null)
-        }
-    }
-
-    private fun startWakeWordService(): Boolean {
-        return try {
-            val intent = Intent(this, WakeWordService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-            true
-        } catch (e: Exception) {
-            webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(e.message ?: "माइक्रोफोन सेवा शुरू नहीं हुई") + ")", null)
-            false
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == wakePermissionCode) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) { if (startWakeWordService()) webView.evaluateJavascript("window.onWakeWordStatus(true)", null) }
-            else webView.evaluateJavascript("window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली')", null)
-        } else if (requestCode == voiceInputPermissionCode) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startNativeVoiceRecognition(pendingVoiceLanguage)
-            else webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: voice command के लिए microphone अनुमति दें।')", null)
-        }
-    }
-
-    override fun onDestroy() {
-        try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
-        fileChooserCallback?.onReceiveValue(null)
-        fileChooserCallback = null
-        textToSpeech?.stop()
-        elevenPlayer?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
-        elevenPlayer = null
-        textToSpeech?.shutdown()
-        textToSpeech = null
-        super.onDestroy()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == fileChooserRequestCode) {
-            val callback = fileChooserCallback
-            fileChooserCallback = null
-            val selected = if (resultCode == RESULT_OK) {
-                try {
-                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-                        ?: data?.clipData?.let { clip ->
-                            Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
+                    runOnUiThread {
+                        if (::webView.isInitialized) {
+                            webView.evaluateJavascript(
+                                "window.onElevenSpeakResult && window.onElevenSpeakResult(" +
+                                    JSONObject.quote(callbackId) + ",false," + JSONObject.quote(e.message ?: "नेटवर्क समस्या") + ")",
+                                null
+                            )
                         }
-                        ?: data?.data?.let { arrayOf(it) }
-                } catch (_: Exception) {
-                    data?.clipData?.let { clip ->
-                        Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
-                    } ?: data?.data?.let { arrayOf(it) }
+                    }
                 }
-            } else null
-            callback?.onReceiveValue(selected)
-        } else if (requestCode == voiceRequestCode) {
-            val spoken = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
-            val value = JSONObject.quote(spoken ?: "")
-            webView.evaluateJavascript("window.onNativeVoiceResult($value)", null)
+            }
         }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        webView.saveState(outState)
-        super.onSaveInstanceState(outState)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 }
