@@ -5,6 +5,10 @@ on:
   push:
     branches: [ main ]
 
+concurrency:
+  group: my-jarvis-release
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
