@@ -25,7 +25,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.9
+      - name: Install Android 16 SDK and Build Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -86,7 +91,7 @@ jobs:
             MY JARVIS signed release build without Accessibility Service; screen-lock wake listening, expanded offline commands, and encrypted API key storage.
             Package: com.jarvisai.assistant
             Version: 1.2.8 (versionCode 29)
-                          APK signature verification and package metadata are included in the workflow artifact.
+            APK signature verification and package metadata are included in the workflow artifact.
             Play Protect makes its own independent security decision; signing does not guarantee approval.
           files: release-output/MY-JARVIS-1.2.8-release.apk
           make_latest: true
