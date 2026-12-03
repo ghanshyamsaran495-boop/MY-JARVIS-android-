@@ -271,14 +271,9 @@ class MainActivity : Activity() {
     }
 
     private fun notifyWakeAckComplete() {
-        val ackIntent = Intent(this, WakeWordService::class.java).apply {
-            action = WakeWordService.ACTION_ACK_COMPLETE
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(ackIntent)
-        } else {
-            startService(ackIntent)
-        }
+        // WakeWordService is already running as a foreground service. A package-scoped
+        // broadcast avoids trying to start a microphone FGS again while the screen is locked.
+        sendBroadcast(Intent(WakeWordService.ACTION_ACK_COMPLETE).setPackage(packageName))
     }
 
     private fun speakWithPhoneTts(text: String, language: String, requestedUtteranceId: String = "") {
