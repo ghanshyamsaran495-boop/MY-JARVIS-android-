@@ -38,8 +38,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
-    companion object { private const val WAKE_AUDIO_PERMISSION_REQUEST = 7417 }
-
     private lateinit var webView: WebView
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7416
@@ -67,31 +65,6 @@ class MainActivity : Activity() {
                 "ERROR" -> webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(spoken) + ")", null)
                 "LISTENING" -> webView.evaluateJavascript("window.onWakeWordStatus && window.onWakeWordStatus(true)", null)
                 "STOPPED" -> webView.evaluateJavascript("window.onWakeWordStatus && window.onWakeWordStatus(false)", null)
-            }
-        }
-    }
-
-    private fun startWakeWordService() {
-        try {
-            val intent = Intent(this, WakeWordService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
-        } catch (e: Exception) {
-            if (::webView.isInitialized) webView.evaluateJavascript(
-                "window.onWakeWordError(" + JSONObject.quote(e.message ?: "Wake service शुरू नहीं हो सकी") + ")", null
-            )
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == WAKE_AUDIO_PERMISSION_REQUEST) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                startWakeWordService()
-            } else if (::webView.isInitialized) {
-                webView.evaluateJavascript(
-                    "window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली। Android Settings में अनुमति दें।')", null
-                )
             }
         }
     }
@@ -306,15 +279,17 @@ class MainActivity : Activity() {
         }
         val locale = Locale.forLanguageTag(if (language.isBlank() || language == "auto") "hi-IN" else language)
         engine.language = locale
-        val utteranceId = if (text.trim().equals("yes sir", ignoreCase = true) || text.trim().equals("यस सर", ignoreCase = true)) {
-            "jarvis_wake_yes"
-        } else {
-            "jarvis_reply_${System.nanoTime()}"
+        val finalUtteranceId = requestedUtteranceId.ifBlank {
+            if (text.trim().equals("yes sir", ignoreCase = true) || text.trim().equals("यस सर", ignoreCase = true)) {
+                "jarvis_wake_yes"
+            } else {
+                "jarvis_reply_${System.nanoTime()}"
+            }
         }
         val params = Bundle().apply {
-            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
+            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, finalUtteranceId)
         }
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, finalUtteranceId)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -393,10 +368,11 @@ class MainActivity : Activity() {
         fun startHeyJarvis() {
             runOnUiThread {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WAKE_AUDIO_PERMISSION_REQUEST)
+                    startWakeAfterPermission = true
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionRequestCode)
                     return@runOnUiThread
                 }
-                startWakeWordService()
+                startWakeServiceNow()
             }
         }
 
@@ -413,6 +389,44 @@ class MainActivity : Activity() {
             runOnUiThread {
                 speakWithPhoneTts("Yes sir", "en-IN", "jarvis_wake_yes")
             }
+        }
+
+        @JavascriptInterface
+        fun launchApp(appId: String): Boolean {
+            val packages = mapOf(
+                "whatsapp" to "com.whatsapp",
+                "instagram" to "com.instagram.android",
+                "facebook" to "com.facebook.katana",
+                "chrome" to "com.android.chrome",
+                "youtube" to "com.google.android.youtube",
+                "gmail" to "com.google.android.gm",
+                "maps" to "com.google.android.apps.maps",
+                "freefire" to "com.dts.freefireth",
+                "freefiremax" to "com.dts.freefiremax"
+            )
+            val target = packages[appId.lowercase()] ?: return false
+            return try {
+                val launch = packageManager.getLaunchIntentForPackage(target) ?: return false
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+                true
+            } catch (_: Exception) { false }
+        }
+
+        @JavascriptInterface
+        fun launchAppByName(appName: String): Boolean {
+            if (appName.isBlank()) return false
+            return try {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val match = packageManager.queryIntentActivities(launcherIntent, 0).firstOrNull {
+                    it.loadLabel(packageManager).toString().contains(appName.trim(), ignoreCase = true)
+                } ?: return false
+                val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(match.activityInfo.packageName, match.activityInfo.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+                true
+            } catch (_: Exception) { false }
         }
 
         @JavascriptInterface
