@@ -19,6 +19,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.AlarmClock
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
@@ -44,6 +47,8 @@ class MainActivity : Activity() {
     private var textToSpeech: TextToSpeech? = null
     private val wakePermissionRequestCode = 7417
     private var startWakeAfterPermission = false
+    private var pendingManualRecognitionLanguage: String? = null
+    private var manualRecognizer: SpeechRecognizer? = null
 
     @Volatile
     private var ttsReady = false
@@ -252,9 +257,14 @@ class MainActivity : Activity() {
         if (requestCode == wakePermissionRequestCode) {
             val shouldStart = startWakeAfterPermission
             startWakeAfterPermission = false
-            if (shouldStart && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val manualLanguage = pendingManualRecognitionLanguage
+            pendingManualRecognitionLanguage = null
+            if (granted && manualLanguage != null) {
+                startManualRecognition(manualLanguage)
+            } else if (granted && shouldStart) {
                 startWakeServiceNow()
-            } else if (::webView.isInitialized) {
+            } else if (!granted && ::webView.isInitialized) {
                 webView.evaluateJavascript("window.onWakeWordError && window.onWakeWordError('Microphone permission जरूरी है।')", null)
             }
         }
@@ -319,6 +329,9 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
         }
         elevenPlaybackGeneration.incrementAndGet()
+        try { manualRecognizer?.cancel() } catch (_: Exception) {}
+        try { manualRecognizer?.destroy() } catch (_: Exception) {}
+        manualRecognizer = null
         try {
             elevenPlayer?.stop()
             elevenPlayer?.release()
@@ -337,7 +350,71 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun startManualRecognition(language: String) {
+        runOnUiThread {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                    webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: इस फोन में Speech Recognition उपलब्ध नहीं है।')", null)
+                    return@runOnUiThread
+                }
+                try { manualRecognizer?.cancel() } catch (_: Exception) {}
+                try { manualRecognizer?.destroy() } catch (_: Exception) {}
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+                manualRecognizer = recognizer
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onResults(results: Bundle?) {
+                        if (manualRecognizer !== recognizer) return
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        manualRecognizer = null
+                        recognizer.destroy()
+                        webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote(spoken) + ")", null)
+                    }
+                    override fun onError(error: Int) {
+                        if (manualRecognizer !== recognizer) return
+                        manualRecognizer = null
+                        recognizer.destroy()
+                        webView.evaluateJavascript("window.onNativeVoiceResult('ERROR: आवाज़ पहचानने में समस्या हुई। दोबारा कोशिश करें।')", null)
+                    }
+                })
+                val selected = if (language.isBlank() || language == "auto") "hi-IN" else language
+                val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, selected)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, selected)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                }
+                recognizer.startListening(request)
+            } catch (e: Exception) {
+                try { manualRecognizer?.destroy() } catch (_: Exception) {}
+                manualRecognizer = null
+                webView.evaluateJavascript("window.onNativeVoiceResult(" + JSONObject.quote("ERROR: " + (e.message ?: "माइक शुरू नहीं हो पाया")) + ")", null)
+            }
+        }
+    }
+
     inner class JarvisBridge {
+        @JavascriptInterface
+        fun startVoiceRecognition(language: String) {
+            runOnUiThread {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    pendingManualRecognitionLanguage = language
+                    startWakeAfterPermission = false
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionRequestCode)
+                } else {
+                    startManualRecognition(language)
+                }
+            }
+        }
+
         @JavascriptInterface
         fun startWakeWordService(): Boolean {
             runOnUiThread {
