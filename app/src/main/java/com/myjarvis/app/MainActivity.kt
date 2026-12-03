@@ -298,7 +298,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun speakWithPhoneTts(text: String, language: String) {
+    private fun speakWithPhoneTts(text: String, language: String, utteranceId: String = "") {
         val engine = textToSpeech ?: return
         if (!ttsReady) {
             pendingPhoneSpeech = text to language
@@ -411,7 +411,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun speakWakeAcknowledgement() {
             runOnUiThread {
-                speakWithPhoneTts("Yes sir", "en-IN")
+                speakWithPhoneTts("Yes sir", "en-IN", "jarvis_wake_yes")
             }
         }
 
