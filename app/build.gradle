@@ -11,14 +11,14 @@ def hasReleaseSigning = [releaseStoreFile, releaseStorePassword, releaseKeyAlias
 
 android {
     namespace 'com.myjarvis.app'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.jarvisai.assistant'
         minSdk 23
         targetSdk 35
-        versionCode 28
-        versionName '1.2.7'
+        versionCode 29
+        versionName '1.2.8'
     }
 
     signingConfigs {
