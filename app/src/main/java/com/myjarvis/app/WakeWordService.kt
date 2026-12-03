@@ -5,10 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
@@ -25,14 +23,6 @@ class WakeWordService : Service() {
     private var awaitingAcknowledgement = false
     private val handler = Handler(Looper.getMainLooper())
     private val restart = Runnable { listen() }
-
-    private val screenOffReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                stopServiceCleanly()
-            }
-        }
-    }
 
     private val acknowledgementTimeout = Runnable {
         if (awaitingAcknowledgement) {
@@ -53,12 +43,6 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(screenOffReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(screenOffReceiver, screenFilter)
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL,
@@ -273,7 +257,6 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
-        try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}
         stopServiceCleanly()
         emit("STOPPED", "")
         super.onDestroy()
