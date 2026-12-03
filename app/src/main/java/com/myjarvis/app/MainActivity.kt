@@ -279,10 +279,15 @@ class MainActivity : Activity() {
         }
         val locale = Locale.forLanguageTag(if (language.isBlank() || language == "auto") "hi-IN" else language)
         engine.language = locale
-        val params = Bundle().apply {
-            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "jarvis_wake_yes")
+        val utteranceId = if (text.trim().equals("yes sir", ignoreCase = true) || text.trim().equals("यस सर", ignoreCase = true)) {
+            "jarvis_wake_yes"
+        } else {
+            "jarvis_reply_${System.nanoTime()}"
         }
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "jarvis_wake_yes")
+        val params = Bundle().apply {
+            putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
+        }
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
