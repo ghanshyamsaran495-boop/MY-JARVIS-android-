@@ -33,6 +33,9 @@ class WakeWordService : Service() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                // Require the user to manually enable wake word again after the screen turns on.
+                getSharedPreferences("jarvis_wake", MODE_PRIVATE)
+                    .edit().putBoolean("enabled", false).apply()
                 stopServiceCleanly()
             }
         }
