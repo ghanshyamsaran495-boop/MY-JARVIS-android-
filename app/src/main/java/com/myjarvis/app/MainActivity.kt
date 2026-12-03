@@ -42,6 +42,8 @@ class MainActivity : Activity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7416
     private var textToSpeech: TextToSpeech? = null
+    private val wakePermissionRequestCode = 7417
+    private var startWakeAfterPermission = false
 
     @Volatile
     private var ttsReady = false
@@ -232,6 +234,32 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startWakeServiceNow() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val serviceIntent = Intent(this, WakeWordService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (_: Exception) {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript("window.onWakeWordError && window.onWakeWordError('Wake Word service शुरू नहीं हो पाई।')", null)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == wakePermissionRequestCode) {
+            val shouldStart = startWakeAfterPermission
+            startWakeAfterPermission = false
+            if (shouldStart && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startWakeServiceNow()
+            } else if (::webView.isInitialized) {
+                webView.evaluateJavascript("window.onWakeWordError && window.onWakeWordError('Microphone permission जरूरी है।')", null)
+            }
+        }
+    }
+
     private fun notifyWakeAckComplete() {
         val ackIntent = Intent(this, WakeWordService::class.java).apply {
             action = WakeWordService.ACTION_ACK_COMPLETE
@@ -303,6 +331,27 @@ class MainActivity : Activity() {
     }
 
     inner class JarvisBridge {
+        @JavascriptInterface
+        fun startWakeWordService(): Boolean {
+            runOnUiThread {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    startWakeAfterPermission = true
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), wakePermissionRequestCode)
+                } else {
+                    startWakeServiceNow()
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun stopWakeWordService() {
+            runOnUiThread {
+                startWakeAfterPermission = false
+                stopService(Intent(this@MainActivity, WakeWordService::class.java))
+            }
+        }
+
         @JavascriptInterface
         fun wakeAcknowledgementFinished() {
             runOnUiThread { notifyWakeAckComplete() }
