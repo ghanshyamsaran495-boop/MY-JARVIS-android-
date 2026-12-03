@@ -1,3 +1,15 @@
+
+if (typeof window.addBubble !== "function") {
+  window.addBubble = function (message) {
+    const chat = document.getElementById("chat");
+    if (!chat) return;
+    const bubble = document.createElement("div");
+    bubble.className = "bubble bot";
+    bubble.textContent = String(message || "");
+    chat.appendChild(bubble);
+    chat.scrollTop = chat.scrollHeight;
+  };
+}
 window.onNativeVoiceResult = (spoken) => {
   const text = (spoken || "").trim();
 
