@@ -288,11 +288,13 @@ class WakeWordService : Service() {
         }
 
         if (commandMode) {
-            commandMode = false
+            // Keep the follow-up window open after each command. The timeout is
+            // refreshed so the user can speak several commands without repeating
+            // "Hey Jarvis"; listening resumes after TTS has had time to finish.
             handler.removeCallbacks(commandTimeout)
+            handler.postDelayed(commandTimeout, COMMAND_TIMEOUT_MS)
             emit("COMMAND", phrase)
             destroyRecognizer()
-            // रिप्लाई/TTS चलने के लिए थोड़ा समय दें ताकि माइक्रोफोन तुरंत खुद की आवाज़ न पकड़े
             scheduleRestart(2200)
             return true
         }
