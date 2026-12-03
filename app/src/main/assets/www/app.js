@@ -60,3 +60,93 @@ function runVoiceCommand(rawText) {
 
   return false;
 }
+
+// Native wake-word bridge: "Hey Jarvis" -> "Yes sir" -> listen for one command.
+(() => {
+  const statusEl = document.getElementById("status");
+  const wakeStatusEl = document.getElementById("wakeStatus");
+  const wakeToggle = document.getElementById("wakeToggle");
+  const startButton = document.getElementById("wakeStart");
+  const stopButton = document.getElementById("wakeStop");
+  let wakeEnabled = false;
+  let ackInProgress = false;
+
+  function paintWakeState(enabled) {
+    wakeEnabled = !!enabled;
+    if (wakeToggle) {
+      wakeToggle.textContent = wakeEnabled ? "🎙️ Hey Jarvis: ON" : "🎙️ Hey Jarvis: OFF";
+      wakeToggle.setAttribute("aria-pressed", String(wakeEnabled));
+    }
+    if (wakeStatusEl) wakeStatusEl.textContent = wakeEnabled
+      ? "Hey Jarvis चालू है। बोलिए: Hey Jarvis"
+      : "Wake word बंद है।";
+    if (statusEl && !ackInProgress) statusEl.textContent = wakeEnabled ? "मैं सुन रहा हूँ।" : "मैं तैयार हूँ।";
+  }
+
+  function startWake() {
+    if (!window.AndroidJarvis || typeof window.AndroidJarvis.startWakeWordService !== "function") {
+      if (statusEl) statusEl.textContent = "इस APK में Wake Word bridge उपलब्ध नहीं है।";
+      return;
+    }
+    paintWakeState(true);
+    window.AndroidJarvis.startWakeWordService();
+  }
+
+  function stopWake() {
+    if (window.AndroidJarvis && typeof window.AndroidJarvis.stopWakeWordService === "function") {
+      window.AndroidJarvis.stopWakeWordService();
+    }
+    ackInProgress = false;
+    paintWakeState(false);
+  }
+
+  if (wakeToggle) wakeToggle.addEventListener("click", () => wakeEnabled ? stopWake() : startWake());
+  if (startButton) startButton.addEventListener("click", startWake);
+  if (stopButton) stopButton.addEventListener("click", stopWake);
+
+  window.onWakeWordStatus = (listening) => {
+    if (listening) paintWakeState(true);
+  };
+
+  window.onWakeWordError = (message) => {
+    ackInProgress = false;
+    if (statusEl) statusEl.textContent = message || "Microphone में समस्या है।";
+    if (wakeStatusEl) wakeStatusEl.textContent = message || "Microphone में समस्या है।";
+  };
+
+  window.onWakeWordDetected = () => {
+    if (ackInProgress) return;
+    ackInProgress = true;
+    if (statusEl) statusEl.textContent = "Yes sir — अब कमांड बोलिए।";
+    if (window.AndroidJarvis && typeof window.AndroidJarvis.speak === "function") {
+      window.AndroidJarvis.speak("Yes sir", "en-IN");
+    } else {
+      ackInProgress = false;
+      if (statusEl) statusEl.textContent = "Voice reply उपलब्ध नहीं है।";
+    }
+  };
+
+  window.onWakeAckFinished = () => {
+    ackInProgress = false;
+    if (statusEl) statusEl.textContent = "जी, बोलिए।";
+  };
+
+  window.onNativeVoiceResult = (spoken) => {
+    const text = (spoken || "").trim();
+    if (!text) {
+      if (statusEl) statusEl.textContent = "आवाज़ समझ नहीं आई। फिर से बोलिए।";
+      return;
+    }
+    const prompt = document.getElementById("prompt");
+    if (prompt) prompt.value = text;
+    if (typeof window.runVoiceCommand === "function" && window.runVoiceCommand(text)) return;
+    if (statusEl) statusEl.textContent = "आपने कहा: " + text;
+    const chat = document.getElementById("chat");
+    if (chat) {
+      const bubble = document.createElement("div");
+      bubble.className = "bubble user";
+      bubble.textContent = text;
+      chat.appendChild(bubble);
+    }
+  };
+})();
