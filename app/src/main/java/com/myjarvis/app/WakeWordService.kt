@@ -213,7 +213,7 @@ class WakeWordService : Service() {
                     val delay = when (error) {
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 2200L
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (commandMode) 1200L else 1500L
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (commandMode) 500L else 1500L
                         else -> 1100L
                     }
                     // Keep command mode active across recognizer timeouts/errors.
@@ -240,8 +240,8 @@ class WakeWordService : Service() {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, commandMode)
                 // Allow a natural pause so the user can finish the whole command.
                 if (commandMode) {
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L)
                 }
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
@@ -317,7 +317,7 @@ class WakeWordService : Service() {
         const val EVENT = "com.myjarvis.app.WAKE_EVENT"
         private const val CHANNEL = "jarvis_mic"
         private const val ACK_TIMEOUT_MS = 6000L
-        private const val COMMAND_TIMEOUT_MS = 30000L
+        private const val COMMAND_TIMEOUT_MS = 45000L
         const val ACTION_ACK_COMPLETE = "com.myjarvis.app.ACK_COMPLETE"
         const val ACTION_STOP = "com.myjarvis.app.STOP_WAKE_WORD"
     }
