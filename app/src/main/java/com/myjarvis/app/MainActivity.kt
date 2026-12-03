@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+    companion object { private const val WAKE_AUDIO_PERMISSION_REQUEST = 7417 }
+
     private lateinit var webView: WebView
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserRequestCode = 7416
@@ -65,6 +67,31 @@ class MainActivity : Activity() {
                 "ERROR" -> webView.evaluateJavascript("window.onWakeWordError(" + JSONObject.quote(spoken) + ")", null)
                 "LISTENING" -> webView.evaluateJavascript("window.onWakeWordStatus && window.onWakeWordStatus(true)", null)
                 "STOPPED" -> webView.evaluateJavascript("window.onWakeWordStatus && window.onWakeWordStatus(false)", null)
+            }
+        }
+    }
+
+    private fun startWakeWordService() {
+        try {
+            val intent = Intent(this, WakeWordService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (e: Exception) {
+            if (::webView.isInitialized) webView.evaluateJavascript(
+                "window.onWakeWordError(" + JSONObject.quote(e.message ?: "Wake service शुरू नहीं हो सकी") + ")", null
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == WAKE_AUDIO_PERMISSION_REQUEST) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startWakeWordService()
+            } else if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "window.onWakeWordError('माइक्रोफोन अनुमति नहीं मिली। Android Settings में अनुमति दें।')", null
+                )
             }
         }
     }
@@ -360,6 +387,32 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun wakeAcknowledgementFinished() {
             runOnUiThread { notifyWakeAckComplete() }
+        }
+
+        @JavascriptInterface
+        fun startHeyJarvis() {
+            runOnUiThread {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WAKE_AUDIO_PERMISSION_REQUEST)
+                    return@runOnUiThread
+                }
+                startWakeWordService()
+            }
+        }
+
+        @JavascriptInterface
+        fun stopHeyJarvis() {
+            val stopIntent = Intent(this@MainActivity, WakeWordService::class.java).apply {
+                action = WakeWordService.ACTION_STOP
+            }
+            startService(stopIntent)
+        }
+
+        @JavascriptInterface
+        fun speakWakeAcknowledgement() {
+            runOnUiThread {
+                speakWithPhoneTts("Yes sir", "en-IN")
+            }
         }
 
         @JavascriptInterface
