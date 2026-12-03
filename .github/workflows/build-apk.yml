@@ -28,7 +28,7 @@ jobs:
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
 
       - name: Check release signing secrets
         env:
@@ -59,16 +59,20 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
+          test -n "$AAPT"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signature-verification.txt
+          "$AAPT" dump badging "$APK" | tee apk-metadata.txt
+          grep -F "package: name='com.jarvisai.assistant' versionCode='29' versionName='1.2.8'" apk-metadata.txt
           mkdir -p release-output
-          cp "$APK" release-output/MY-JARVIS-1.2.7-release.apk
-          cp signature-verification.txt release-output/
+          cp "$APK" release-output/MY-JARVIS-1.2.8-release.apk
+          cp signature-verification.txt apk-metadata.txt release-output/
 
       - name: Upload verified release APK
         uses: actions/upload-artifact@v4
         with:
-          name: MY-JARVIS-1.2.7-RELEASE-APK
+          name: MY-JARVIS-1.2.8-RELEASE-APK
           path: release-output/*
           if-no-files-found: error
           retention-days: 30
@@ -77,13 +81,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: MY JARVIS 1.2.7 — Signed Release APK
+          name: MY JARVIS 1.2.8 — Signed Release APK
           body: |
             MY JARVIS signed release build without Accessibility Service; screen-lock wake listening, expanded offline commands, and encrypted API key storage.
             Package: com.jarvisai.assistant
-            Version: 1.2.7 (versionCode 27)
-                        APK signature verification is included in the workflow artifact.
+            Version: 1.2.8 (versionCode 29)
+                          APK signature verification and package metadata are included in the workflow artifact.
             Play Protect makes its own independent security decision; signing does not guarantee approval.
-          files: release-output/MY-JARVIS-1.2.7-release.apk
+          files: release-output/MY-JARVIS-1.2.8-release.apk
           make_latest: true
           overwrite_files: true
