@@ -54,8 +54,8 @@ if($("wakeStart")) $("wakeStart").onclick=startWake;
 if($("wakeStop")) $("wakeStop").onclick=()=>{if(window.AndroidJarvis?.stopHeyJarvis)AndroidJarvis.stopHeyJarvis();setWakeState(false);};
 function setStatus(t,online=false){$("status").textContent=t;$("mode").textContent=online?"ONLINE":"OFFLINE"}
 function openUrl(url){if(window.AndroidJarvis?.openExternal)AndroidJarvis.openExternal(url);else window.open(url,"_blank","noopener")}
-function launchApp(id){if(window.AndroidJarvis?.launchApp)AndroidJarvis.launchApp(id);else addBubble("ऐप खोलने के लिए Android ऐप ज़रूरी है।")}
-function launchAnyApp(name){if(window.AndroidJarvis?.launchAppByName)AndroidJarvis.launchAppByName(name);else addBubble("यह सुविधा Android ऐप में उपलब्ध है।")}
+function launchApp(id){if(window.AndroidJarvis?.launchApp)return !!AndroidJarvis.launchApp(id);addBubble("ऐप खोलने के लिए Android ऐप ज़रूरी है।");return false}
+function launchAnyApp(name){if(window.AndroidJarvis?.launchAppByName)return !!AndroidJarvis.launchAppByName(name);addBubble("यह सुविधा Android ऐप में उपलब्ध है।");return false}
 window.onNativeAppLaunchResult=(message)=>addBubble(message);
 function offlineCommand(raw){const q=raw.toLowerCase().trim();
  // Route supported Android device controls to the native bridge before AI fallback.
@@ -74,7 +74,8 @@ const appCommands=[
  [/free\s?fire\s?max|फ्री\s?फायर\s?मैक्स/,"freefiremax","Free Fire MAX"],
  [/free\s?fire|फ्री\s?फायर|फ्रीफायर/,"freefire","Free Fire"]
 ];
-if(/खोल|open|चलाओ|चालू करो|launch|start/.test(q)){const match=appCommands.find(x=>x[0].test(q));if(match){launchApp(match[1]);return match[2]+" खोलने की कोशिश कर रहा हूँ।"}launchAnyApp(raw);return "आपके फोन में "+raw+" नाम का ऐप खोजकर खोलने की कोशिश कर रहा हूँ।"}
+if(/youtube|यूट्यूब/.test(q)){return launchApp("youtube")?"YouTube ऐप खोल रहा हूँ।":"YouTube ऐप नहीं खुल पाया। देखें कि ऐप फोन में इंस्टॉल है या नहीं।"}
+ if(/खोल|खोलो|खोलना|khol|kholo|kholna|kolho|kolholo|khol lo|khol do|open|चलाओ|चालू करो|chalao|launch|start/.test(q)){const match=appCommands.find(x=>x[0].test(q));if(match){return launchApp(match[1])?match[2]+" ऐप खोल रहा हूँ।":match[2]+" ऐप नहीं खुल पाया।"}return launchAnyApp(raw)?"ऐप खोल रहा हूँ।":"यह ऐप नहीं खुल पाया।"}
 
 if(/समय|time/.test(q))return "अभी समय है "+new Intl.DateTimeFormat("hi-IN",{hour:"numeric",minute:"2-digit"}).format(new Date())+"।";
 if(/तारीख|दिनांक|date|आज कौन सा दिन/.test(q))return "आज "+new Intl.DateTimeFormat("hi-IN",{dateStyle:"full"}).format(new Date())+" है।";
