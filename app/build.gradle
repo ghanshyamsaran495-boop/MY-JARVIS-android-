@@ -16,7 +16,7 @@ android {
     defaultConfig {
         applicationId 'com.jarvisai.assistant'
         minSdk 23
-        targetSdk 35
+        targetSdk 36
         versionCode 30
         versionName '1.2.9'
     }
@@ -34,10 +34,9 @@ android {
 
     buildTypes {
         release {
-            if (!hasReleaseSigning) {
-                throw new GradleException("Release signing secrets are missing. Refusing to create an unsigned release APK.")
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
             }
-            signingConfig signingConfigs.release
             minifyEnabled false
         }
     }
@@ -49,5 +48,19 @@ android {
 
     kotlinOptions {
         jvmTarget = '17'
+    }
+}
+
+// Keep local/CI debug builds independent of private signing credentials, but
+// never allow a release artifact to be produced without the configured key.
+gradle.taskGraph.whenReady { graph ->
+    def releaseTasks = graph.allTasks.findAll { task ->
+        task.name.toLowerCase().contains('release') &&
+            (task.name.toLowerCase().startsWith('assemble') ||
+             task.name.toLowerCase().startsWith('bundle') ||
+             task.name.toLowerCase().startsWith('package'))
+    }
+    if (!hasReleaseSigning && !releaseTasks.isEmpty()) {
+        throw new GradleException("Release signing secrets are missing. Refusing to create an unsigned release artifact.")
     }
 }

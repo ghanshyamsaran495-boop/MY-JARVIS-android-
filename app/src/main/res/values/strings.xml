@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">MY JARVIS</string>
+    <string name="accessibility_service_description">दिव्यांग उपयोगकर्ताओं के लिए आवाज़ से फोन नेविगेशन और अनुरोध पर स्क्रीन टेक्स्ट पढ़ना।</string>
 </resources>

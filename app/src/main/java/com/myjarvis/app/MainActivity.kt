@@ -419,6 +419,21 @@ class MainActivity : Activity() {
 
     inner class JarvisBridge {
         @JavascriptInterface
+        fun openAccessibilitySettings() {
+            runOnUiThread {
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                catch (_: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun isAccessibilityServiceEnabled(): Boolean = JarvisAccessibilityService.isConnected()
+
+        @JavascriptInterface
+        fun accessibilityCommand(command: String): Boolean =
+            JarvisAccessibilityService.performUserCommand(command)
+
+        @JavascriptInterface
         fun startVoiceRecognition(language: String) {
             runOnUiThread {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
