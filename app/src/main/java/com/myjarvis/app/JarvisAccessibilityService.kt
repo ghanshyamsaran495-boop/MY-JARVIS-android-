@@ -10,7 +10,7 @@ import java.util.Locale
 
 /**
  * User-directed accessibility actions for people with motor and visual disabilities.
- * Screen text is inspected only when the user explicitly requests "read screen".
+ * Screen content is inspected only on an explicit read-screen command.
  */
 class JarvisAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
@@ -18,21 +18,27 @@ class JarvisAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // Only a minimal window-state event subscription; no content-change stream.
         serviceInfo = serviceInfo.apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_SPOKEN
-            flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-            notificationTimeout = 120
+            flags = 0
+            notificationTimeout = 250
         }
         tts = TextToSpeech(this, this)
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) tts?.language = Locale.forLanguageTag("hi-IN")
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(Locale.forLanguageTag("hi-IN"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale.getDefault())
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Deliberately do not collect, log, transmit, or continuously read screen content.
+        // Events are intentionally not inspected, stored, logged, or transmitted.
     }
 
     override fun onInterrupt() {
@@ -75,18 +81,7 @@ class JarvisAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
                 ok
             }
             normalized.contains("read screen") || normalized.contains("स्क्रीन पढ़ो") ||
-                normalized.contains("स्क्रीन पढ़कर सुनाओ") -> {
-                val root = rootInActiveWindow
-                val pieces = mutableListOf<String>()
-                visit(root) { node ->
-                    val value = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
-                    if (value.isNotBlank() && pieces.size < 45 && (pieces.isEmpty() || pieces.last() != value)) pieces.add(value)
-                    false
-                }
-                val output = pieces.joinToString(". ").take(3500)
-                speak(if (output.isBlank()) "इस स्क्रीन पर पढ़ने योग्य टेक्स्ट नहीं मिला" else output)
-                output.isNotBlank()
-            }
+                normalized.contains("स्क्रीन पढ़कर सुनाओ") -> readScreen()
             normalized in listOf("scroll down", "नीचे स्क्रॉल", "नीचे करो") -> scroll(true)
             normalized in listOf("scroll up", "ऊपर स्क्रॉल", "ऊपर करो") -> scroll(false)
             normalized.startsWith("tap ") || normalized.startsWith("क्लिक ") || normalized.startsWith("दबाओ ") -> {
@@ -97,12 +92,34 @@ class JarvisAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         }
     }
 
+    private fun readScreen(): Boolean {
+        val root = rootInActiveWindow ?: run {
+            speak("इस स्क्रीन को पढ़ा नहीं जा सका")
+            return false
+        }
+        val pieces = linkedSetOf<String>()
+        visit(root) { node ->
+            // Never speak password fields or user-entered editable field contents.
+            if (!node.isPassword && !node.isEditable) {
+                val value = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+                if (value.isNotBlank() && pieces.size < 45) pieces.add(value)
+            }
+            false
+        }
+        val output = pieces.joinToString(". ").take(3500)
+        speak(if (output.isBlank()) "इस स्क्रीन पर पढ़ने योग्य टेक्स्ट नहीं मिला" else output)
+        return output.isNotBlank()
+    }
+
     private fun scroll(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
         var done = false
         visit(root) { node ->
             if (node.isScrollable) {
-                done = node.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                done = node.performAction(
+                    if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                )
                 done
             } else false
         }
@@ -115,7 +132,9 @@ class JarvisAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         val root = rootInActiveWindow ?: return false
         var done = false
         visit(root) { node ->
-            val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+            val text = if (!node.isPassword) {
+                (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+            } else ""
             if (text.equals(label, ignoreCase = true) && node.isClickable) {
                 done = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 done
