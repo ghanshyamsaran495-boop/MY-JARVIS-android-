@@ -58,6 +58,14 @@ function launchApp(id){if(window.AndroidJarvis?.launchApp)return !!AndroidJarvis
 function launchAnyApp(name){if(window.AndroidJarvis?.launchAppByName)return !!AndroidJarvis.launchAppByName(name);addBubble("यह सुविधा Android ऐप में उपलब्ध है।");return false}
 window.onNativeAppLaunchResult=(message)=>addBubble(message);
 function offlineCommand(raw){const q=raw.toLowerCase().trim();
+ // Explicit, user-directed accessibility actions. Never infer actions from AI replies.
+ if(/स्क्रीन पढ़ो|स्क्रीन पढ़कर सुनाओ|read screen|^(back|go back|वापस|पीछे जाओ)$|^(home|go home|होम|होम स्क्रीन)$|scroll down|scroll up|नीचे स्क्रॉल|ऊपर स्क्रॉल|नीचे करो|ऊपर करो|^(tap |क्लिक |दबाओ )/.test(q)){
+  if(!window.AndroidJarvis?.accessibilityCommand)return "Accessibility सेवा Android ऐप में उपलब्ध नहीं है।";
+  const ok=window.AndroidJarvis.accessibilityCommand(raw);
+  if(ok)return "आपका Accessibility command पूरा किया जा रहा है।";
+  return window.AndroidJarvis.isAccessibilityServiceEnabled?.()?"यह विकल्प नहीं मिला या कार्रवाई पूरी नहीं हुई।":"पहले Accessibility सेटिंग में MY JARVIS Voice Accessibility चालू करें।";
+ }
+
  // Route supported Android device controls to the native bridge before AI fallback.
  if(/wifi|wi-fi|वाइफाई|bluetooth|ब्लूटूथ|settings|सेटिंग|alarm|अलार्म/.test(q)&&window.AndroidJarvis?.executeCommand){
   const ok=window.AndroidJarvis.executeCommand(raw);
@@ -266,3 +274,6 @@ if(themePicker){
  applyTheme(savedTheme);
  $("applyTheme").onclick=()=>{const theme=applyTheme(themePicker.value);$("themeStatus").textContent="Theme लागू हो गई: "+themePicker.options[themePicker.selectedIndex].text;addBubble("App की theme बदल दी गई।")};
 }
+
+if($("enableAccessibility"))$("enableAccessibility").onclick=()=>{if(window.AndroidJarvis?.openAccessibilitySettings)AndroidJarvis.openAccessibilitySettings();else addBubble("यह सेटिंग Android ऐप में उपलब्ध है।")};
+if($("checkAccessibility"))$("checkAccessibility").onclick=()=>{const enabled=!!window.AndroidJarvis?.isAccessibilityServiceEnabled?.();$("accessibilityStatus").textContent=enabled?"MY JARVIS Voice Accessibility चालू है। बोलें: स्क्रीन पढ़ो, वापस, होम, नीचे स्क्रॉल, या टैप + विकल्प का नाम।":"सेवा बंद है। Android Accessibility सेटिंग खोलें और MY JARVIS Voice Accessibility को ON करें।";addBubble($("accessibilityStatus").textContent)};
