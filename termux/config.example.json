@@ -1,0 +1,6 @@
+{
+  "model": "gemini-2.5-flash",
+  "language": "hi-IN",
+  "speak_replies": true,
+  "memory_file": "~/.myjarvis/memory.json"
+}
