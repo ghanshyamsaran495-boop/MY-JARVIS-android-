@@ -91,14 +91,22 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
 
-        showForegroundNotification()
-        emit("STARTING", "")
+        // A sticky restart or repeated Activity.onResume must not revive a
+        // service after the user/screen-off path has persisted Wake Word OFF.
+        val enabled = getSharedPreferences("jarvis_wake", MODE_PRIVATE).getBoolean("enabled", false)
+        if (!enabled) {
+            stopServiceCleanly()
+            return START_NOT_STICKY
+        }
+
         if (intent?.action == ACTION_ACK_COMPLETE) {
             completeAcknowledgement()
             return START_STICKY
         }
 
+        showForegroundNotification()
         if (recognizer == null && !awaitingAcknowledgement) {
+            emit("STARTING", "")
             scheduleRestart(150)
         }
         return START_STICKY
