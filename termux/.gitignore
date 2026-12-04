@@ -1,0 +1,5 @@
+.env
+*.key
+memory.json
+config.json
+__pycache__/
