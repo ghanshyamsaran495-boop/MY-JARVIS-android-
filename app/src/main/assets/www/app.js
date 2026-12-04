@@ -154,7 +154,7 @@ if($("loadElevenVoices"))$("loadElevenVoices").onclick=async()=>{
 function extractElevenVoiceId(input){
  const raw=String(input||"").trim();if(!raw)return "";
  let candidate=raw;
- if(/^https?:\\/\\//i.test(raw)){
+ if(raw.toLowerCase().startsWith("http://")||raw.toLowerCase().startsWith("https://")){
   let u;try{u=new URL(raw)}catch(_){return ""}
   const host=u.hostname.toLowerCase();
   if(!(host==="elevenlabs.io"||host.endsWith(".elevenlabs.io")))return "";
