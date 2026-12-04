@@ -241,11 +241,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startWakeServiceNow() {
+    private fun startWakeServiceNow(enablePreference: Boolean = true) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!powerManager.isInteractive) return
-        getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
+        if (!powerManager.isInteractive) {
+            if (enablePreference) getSharedPreferences("jarvis_wake", MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
+            return
+        }
+        val wakePrefs = getSharedPreferences("jarvis_wake", MODE_PRIVATE)
+        if (enablePreference) wakePrefs.edit().putBoolean("enabled", true).apply()
+        else if (!wakePrefs.getBoolean("enabled", false)) return
         val serviceIntent = Intent(this, WakeWordService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
@@ -326,9 +331,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Resume may restore an already-enabled service, but must never turn
+        // Wake Word back ON after the screen-off handler explicitly disabled it.
         val wakeEnabled = getSharedPreferences("jarvis_wake", MODE_PRIVATE).getBoolean("enabled", false)
         if (wakeEnabled && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startWakeServiceNow()
+            startWakeServiceNow(enablePreference = false)
         }
     }
 
