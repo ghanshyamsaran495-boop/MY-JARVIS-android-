@@ -150,6 +150,33 @@ if($("loadElevenVoices"))$("loadElevenVoices").onclick=async()=>{
  catch(e){if(!handleElevenAuthError(e.message))addBubble("ElevenLabs Voices लोड नहीं हुईं। फोन की Default Voice इस्तेमाल कर सकते हो。")}
  finally{finish()}
 };
+
+function extractElevenVoiceId(input){
+ const raw=String(input||"").trim();if(!raw)return "";
+ let candidate=raw;
+ if(/^https?:\\/\\//i.test(raw)){
+  let u;try{u=new URL(raw)}catch(_){return ""}
+  const host=u.hostname.toLowerCase();
+  if(!(host==="elevenlabs.io"||host.endsWith(".elevenlabs.io")))return "";
+  candidate=u.searchParams.get("voice_id")||u.searchParams.get("voiceId")||u.searchParams.get("voice_id")||"";
+  if(!candidate){
+   const parts=u.pathname.split("/").filter(Boolean);
+   const keys=["voice","voices","text-to-speech"];
+   for(let i=0;i<parts.length-1;i++){if(keys.includes(parts[i].toLowerCase())){candidate=parts[i+1];break}}
+  }
+ }
+ candidate=String(candidate||"").trim().replace(/[?#].*$/,"");
+ return /^[A-Za-z0-9_-]{10,64}$/.test(candidate)?candidate:"";
+}
+if($("useElevenVoiceLink"))$("useElevenVoiceLink").onclick=()=>{
+ const id=extractElevenVoiceId($("elevenVoiceLink")?.value);
+ if(!id){addBubble("यह ElevenLabs Voice URL/ID पहचान नहीं पाया। पूरा ElevenLabs voice link या Voice ID डालें।");return}
+ const select=$("elevenVoice");
+ if(![...select.options].some(o=>o.value===id)){const option=document.createElement("option");option.value=id;option.textContent="Custom Voice ("+id.slice(0,8)+"…)";select.appendChild(option)}
+ select.value=id;localStorage.setItem("jarvis_eleven_voice",id);
+ addBubble("Voice ID सेट हो गई। अब Online आवाज़ सुनें दबाकर जाँचें।");
+};
+
 if($("elevenVoice"))$("elevenVoice").onchange=()=>localStorage.setItem("jarvis_eleven_voice",$("elevenVoice").value);
 if($("defaultVoice"))$("defaultVoice").onchange=()=>{
  const name=$("defaultVoice").value;localStorage.setItem("jarvis_phone_voice",name);
